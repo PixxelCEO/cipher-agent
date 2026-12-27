@@ -148,6 +148,7 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
 .recvrow{flex-wrap:wrap}
 @media (max-width:520px){.recvrow #inWire{flex:1 1 100%}}
 .msg.plain{border-style:dashed}
+.warnline{font-size:11px;color:var(--warn);margin-top:6px;max-width:64ch}
 </style>
 </head>
 <body>
@@ -1049,7 +1050,7 @@ function renderView() {
   const plain = msgMode === 'norm';
   $('#msg').disabled = !hk && !plain;
   $('#sendBtn').disabled = !hk && !plain;
-  $('#msg').placeholder = plain ? 'Nachricht schreiben (unverschlüsselt)…' : hk ? 'Klartext eingeben…' : 'erst codes tauschen';
+  $('#msg').placeholder = plain ? 'unverschlüsselt · Absender nicht prüfbar…' : hk ? 'Klartext eingeben…' : 'erst codes tauschen';
   $('#sendBtn').textContent = plain ? 'senden ⏎' : 'verschlüsseln & senden ⏎';
   $('#modeNorm').className = plain ? 'btn primary sm' : 'btn ghost sm';
   $('#modeEnc').className = plain ? 'btn ghost sm' : 'btn primary sm';
@@ -1084,7 +1085,11 @@ function renderFeed() {
       if (x.dir === 'in') { meta.append(' · absender ungeprüft'); if (x.nick) meta.append(` · von „${x.nick}“`); }
       if (x.dir === 'out') acts.append(btn('teilen', () => shareOrCopy(x.wire, 'Nachricht')));
       acts.append(btn('kopieren', () => copy(x.wire, 'Paket')));
-      el.append(meta, txt, acts);
+      if (x.dir === 'in') {
+        const w = document.createElement('div'); w.className = 'warnline';
+        w.textContent = '⚠ Absender nicht geprüft: Die ID steht im Klartext. Jeder, der diese ID kennt, kann so schreiben. Für eine geprüfte Nachricht verschlüsselt schreiben.';
+        el.append(meta, txt, w, acts);
+      } else el.append(meta, txt, acts);
     } else {
       meta.append('[' + new Date(x.t).toTimeString().slice(0, 8) + '] ', who, ` · ${ENGINE[m].name} · ${x.dir === 'out' ? 'verschlüsselt' : 'entschlüsselt'}`);
       if (x.dir === 'in') { meta.append(verifiedTag(!!x.viaId)); if (x.nick) meta.append(` · von „${x.nick}“`); }
@@ -1239,7 +1244,7 @@ function receivePlain(raw, from, nick, text) {
   $('#inWire').value = '';
   state.active = hit.m; state.partner = hit.id;
   log('info', `normal · von ${hit.name} · unverschlüsselt, absender ungeprüft`);
-  toast(`Nachricht von ${hit.name} (unverschlüsselt)`);
+  toast(`${hit.name}: unverschlüsselt – Absender nicht geprüft`);
   save(); renderAll();
 }
 async function receive(raw) {
@@ -1318,7 +1323,7 @@ async function receive(raw) {
 // ---- Events ----
 $('#backBtn').onclick = goBack;
 $('#onceChk').addEventListener('change', renderView);
-$('#modeNorm').onclick = () => { msgMode = 'norm'; toast('normal = unverschlüsselt: wer das Paket liest, kann den Text lesen'); renderView(); };
+$('#modeNorm').onclick = () => { msgMode = 'norm'; toast('normal = unverschlüsselt, Absender nicht prüfbar: wer das Paket liest, kann den Text lesen'); renderView(); };
 $('#modeEnc').onclick = () => { msgMode = 'enc'; renderView(); };
 $('#keyForget').onclick = forgetKey;
 $('#clearBtn').onclick = clearHistory;
