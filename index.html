@@ -144,6 +144,7 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
   .picker{padding:12px}
 }
 .xqr{margin-top:10px;max-width:220px}.xqr svg{width:100%;height:auto;display:block;border-radius:6px}.xqrerr{font-size:12px;opacity:.7;margin-top:8px}
+.scanov{position:fixed;inset:0;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}.scanov[hidden]{display:none}.scanbox{width:min(92vw,420px);display:flex;flex-direction:column;gap:10px}#scanVid{width:100%;border-radius:8px;background:#000}.scanhead{display:flex;justify-content:space-between;align-items:center;gap:8px}.scanfile{text-align:center;cursor:pointer}
 </style>
 </head>
 <body>
@@ -183,6 +184,7 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
             <div class="xcode" id="xcode"></div>
             <button class="btn ghost" id="xCopy" type="button">kopieren</button>
             <button class="btn ghost" id="xLink" type="button">als link</button>
+            <button class="btn ghost" id="xShare" type="button">teilen</button>
           </div>
           <div id="xQr" class="xqr"></div>
           <div class="sec" style="margin-top:14px">// code vom kontakt einfügen · einmal tauschen gilt für alle maschinen</div>
@@ -190,6 +192,7 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
             <input id="pName" maxlength="24" placeholder="name (optional)" autocomplete="off" spellcheck="false">
             <input id="xIn" placeholder="[AGT:KEY] XXXXX-XXXXX-XXXXX-XXXXX <nick> …" autocomplete="off" spellcheck="false">
             <button class="btn primary" id="xAdd" type="button">tauschen</button>
+            <button class="btn ghost" id="xScan" type="button">QR scannen</button>
           </div>
           <p class="hint">Der Austausch-Code enthält deine ID und deinen öffentlichen Schlüssel. Beides darf offen verschickt werden. Den gemeinsamen Schlüssel berechnet jede Seite selbst; er steht in keinem Code. Ein Tausch richtet alle fünf Maschinen ein. Den Link darfst du verschicken: wer ihn öffnet, tauscht damit automatisch mit dir. Wer den Link bekommt, wird dein Kontakt, also vergleicht den Sicherheitscode am Telefon.</p>
         </div>
@@ -206,6 +209,7 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
           <input id="inWire" placeholder="[AGT:ENIGMA] ID ABCDE FGHIJ …" autocomplete="off" spellcheck="false">
           <input id="pinRecv" class="pin" type="password" inputmode="numeric" maxlength="8" placeholder="PIN (nur Einmal)" autocomplete="off">
           <button class="btn" id="recvBtn">entschlüsseln</button>
+          <button class="btn ghost" id="scanRecv" type="button">QR scannen</button>
         </div>
       </div>
       <div class="oncebar" id="oncebar">
@@ -228,6 +232,14 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
 
 <div class="toast" id="toast"></div>
 
+<div id="scanOv" class="scanov" hidden>
+  <div class="scanbox">
+    <div class="scanhead"><span class="sec">// qr scannen</span><button class="btn ghost sm" id="scanClose" type="button">schließen</button></div>
+    <video id="scanVid" playsinline muted></video>
+    <p class="hint" id="scanMsg"></p>
+    <label class="btn ghost sm scanfile">foto wählen<input id="scanFile" type="file" accept="image/*" hidden></label>
+  </div>
+</div>
 <script>
 (() => {
 const $ = s => document.querySelector(s);
@@ -1118,7 +1130,7 @@ async function exchange() {
     const shownName = touched[0].name;
     log('ok', `schlüsseltausch · alle ${touched.length} maschinen · ${shownName} · ${shortId(peer)} · sicherheitscode ${safety}`);
     toast(`Getauscht mit ${shownName} – gilt für alle Maschinen`);
-    log('info', `tipp · falls ${shownName} dich noch nicht hat: deinen link zurückschicken (als link)`);
+    log('info', `tipp · falls ${shownName} dich noch nicht hat: „teilen“ tippen und ihm deinen link schicken`);
     // Kontakt dort öffnen, wo man gerade ist, sonst in der ersten Maschine
     const here = touched.find(p => p.m === state.active) || touched[0];
     openPartner(here.id);
@@ -1273,6 +1285,105 @@ setInterval(() => {
   const s = Math.floor((Date.now() - t0) / 1000), p = n => String(n).padStart(2, '0');
   $('#uptime').textContent = `session ${p((s / 3600) | 0)}:${p(((s / 60) | 0) % 60)}:${p(s % 60)}`;
 }, 1000);
+
+// ---- QR scannen: Kamera oder Foto; jsQR (vendor/jsQR.js) wird beim ersten Scan nachgeladen ----
+let scanStream = null, scanTimer = 0, scanBusy = false;
+function loadJsQR() {
+  if (window.jsQR) return Promise.resolve(window.jsQR);
+  return new Promise((ok, no) => {
+    const sc = document.createElement('script');
+    sc.src = 'vendor/jsQR.js';
+    sc.onload = () => window.jsQR ? ok(window.jsQR) : no(new Error('Decoder fehlt'));
+    sc.onerror = () => no(new Error('Decoder konnte nicht geladen werden'));
+    document.head.append(sc);
+  });
+}
+async function decodeCanvas(cv) {
+  if (window.BarcodeDetector) {
+    try { const r = await new BarcodeDetector({ formats: ['qr_code'] }).detect(cv); if (r.length) return r[0].rawValue; } catch {}
+  }
+  const jq = await loadJsQR();
+  const img = cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, cv.width, cv.height);
+  const hit = jq(img.data, cv.width, cv.height, { inversionAttempts: 'dontInvert' });
+  return hit ? hit.data : null;
+}
+function scanPayload(text) {   // Link mit #msg= oder reiner Paket-Text
+  const t = (text || '').trim(), h = t.indexOf('#msg=');
+  if (h < 0) return t;
+  try { return decodeURIComponent(t.slice(h + 5)); } catch { return t; }
+}
+function openScan() {
+  $('#scanOv').hidden = false;
+  $('#scanMsg').textContent = 'Kamera wird geöffnet …';
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    $('#scanMsg').textContent = 'Keine Kamera verfügbar – nimm ein Foto vom QR-Code.'; return;
+  }
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+    .then(async stream => {
+      if ($('#scanOv').hidden) { stream.getTracks().forEach(t => t.stop()); return; }   // schon geschlossen
+      scanStream = stream;
+      const v = $('#scanVid'); v.srcObject = stream; await v.play();
+      $('#scanMsg').textContent = 'Halte den QR-Code ins Bild.';
+      scanLoop();
+    })
+    .catch(e => {
+      $('#scanMsg').textContent = 'Kamera nicht erlaubt oder nicht vorhanden – nimm ein Foto vom QR-Code.';
+      log('warn', 'scan · kamera: ' + e.name);
+    });
+}
+function closeScan() {
+  clearTimeout(scanTimer); scanTimer = 0;
+  if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
+  $('#scanVid').srcObject = null;
+  $('#scanOv').hidden = true;
+}
+function foundQr(text) { log('ok', 'scan · qr erkannt'); receive(scanPayload(text)); }
+function scanLoop() {
+  const v = $('#scanVid'), cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+  const tick = async () => {
+    if (!scanStream) return;
+    if (!scanBusy && v.readyState >= 2 && v.videoWidth) {
+      scanBusy = true;
+      const s = Math.min(1, 640 / v.videoWidth);
+      cv.width = Math.round(v.videoWidth * s); cv.height = Math.round(v.videoHeight * s);
+      cx.drawImage(v, 0, 0, cv.width, cv.height);
+      const text = await decodeCanvas(cv).catch(() => null);
+      scanBusy = false;
+      if (text && scanStream) { closeScan(); foundQr(text); return; }
+    }
+    scanTimer = setTimeout(tick, 120);
+  };
+  scanTimer = setTimeout(tick, 120);
+}
+async function scanFile(file) {
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('Bild nicht lesbar')); i.src = url; });
+    const s = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
+    cv.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0, cv.width, cv.height);
+    const text = await decodeCanvas(cv);
+    if (!text) { $('#scanMsg').textContent = 'Im Foto ist kein QR-Code – anderes Foto wählen.'; return; }
+    closeScan(); foundQr(text);
+  } catch (e) { $('#scanMsg').textContent = e.message; }
+  finally { URL.revokeObjectURL(url); }
+}
+$('#xScan').onclick = openScan;
+$('#scanRecv').onclick = openScan;
+$('#scanClose').onclick = closeScan;
+$('#scanFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; scanFile(f); };
+// Antwort senden: Teilen-Menü des Geräts, sonst Kopieren
+$('#xShare').onclick = async () => {
+  if (!state.me.pub) { toast('Schlüssel werden noch erzeugt'); return; }
+  const link = linkFor(xcode());
+  if (navigator.share) {
+    try { await navigator.share({ text: link }); log('ok', 'teilen · austausch-link weitergegeben'); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  copy(link, 'Austausch-Link');
+};
 
 // ---- Boot ----
 renderAll(); renderLog();
