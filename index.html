@@ -143,6 +143,7 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
   .composer,.recv,.keybar{padding-left:12px;padding-right:12px}
   .picker{padding:12px}
 }
+.xqr{margin-top:10px;max-width:220px}.xqr svg{width:100%;height:auto;display:block;border-radius:6px}.xqrerr{font-size:12px;opacity:.7;margin-top:8px}
 </style>
 </head>
 <body>
@@ -181,14 +182,16 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
           <div class="row" style="margin-top:6px">
             <div class="xcode" id="xcode"></div>
             <button class="btn ghost" id="xCopy" type="button">kopieren</button>
+            <button class="btn ghost" id="xLink" type="button">als link</button>
           </div>
+          <div id="xQr" class="xqr"></div>
           <div class="sec" style="margin-top:14px">// code vom kontakt einfügen · einmal tauschen gilt für alle maschinen</div>
           <div class="row" style="margin-top:6px">
             <input id="pName" maxlength="24" placeholder="name (optional)" autocomplete="off" spellcheck="false">
             <input id="xIn" placeholder="[AGT:KEY] XXXXX-XXXXX-XXXXX-XXXXX <nick> …" autocomplete="off" spellcheck="false">
             <button class="btn primary" id="xAdd" type="button">tauschen</button>
           </div>
-          <p class="hint">Der Austausch-Code enthält deine ID und deinen öffentlichen Schlüssel. Beides darf offen verschickt werden. Den gemeinsamen Schlüssel berechnet jede Seite selbst; er steht in keinem Code. Ein Tausch richtet alle fünf Maschinen ein.</p>
+          <p class="hint">Der Austausch-Code enthält deine ID und deinen öffentlichen Schlüssel. Beides darf offen verschickt werden. Den gemeinsamen Schlüssel berechnet jede Seite selbst; er steht in keinem Code. Ein Tausch richtet alle fünf Maschinen ein. Den Link darfst du verschicken: wer ihn öffnet, tauscht damit automatisch mit dir. Wer den Link bekommt, wird dein Kontakt, also vergleicht den Sicherheitscode am Telefon.</p>
         </div>
       </section>
       <div class="keybar" id="keybar">
@@ -602,6 +605,208 @@ async function copy(text, what) {
   catch { window.prompt('Zum Kopieren:', text); }
 }
 const linkFor = wire => location.href.split('#')[0] + '#msg=' + encodeURIComponent(wire);
+// ==QR==
+// QR-Code ohne Fremdbibliothek: Byte-Modus, Fehlerkorrektur Stufe L, Version 1–10, Maske nach Strafpunkten.
+// Je Version: Fehlerkorrektur-Codewörter pro Block, Blöcke und Datenwörter je Block (Gruppe 1 und 2).
+const QR_TAB = [null,
+  { ecc: 7,  g1n: 1, g1d: 19,  g2n: 0, g2d: 0 },
+  { ecc: 10, g1n: 1, g1d: 34,  g2n: 0, g2d: 0 },
+  { ecc: 15, g1n: 1, g1d: 55,  g2n: 0, g2d: 0 },
+  { ecc: 20, g1n: 1, g1d: 80,  g2n: 0, g2d: 0 },
+  { ecc: 26, g1n: 1, g1d: 108, g2n: 0, g2d: 0 },
+  { ecc: 18, g1n: 2, g1d: 68,  g2n: 0, g2d: 0 },
+  { ecc: 20, g1n: 2, g1d: 78,  g2n: 0, g2d: 0 },
+  { ecc: 24, g1n: 2, g1d: 97,  g2n: 0, g2d: 0 },
+  { ecc: 30, g1n: 2, g1d: 116, g2n: 0, g2d: 0 },
+  { ecc: 18, g1n: 2, g1d: 68,  g2n: 2, g2d: 69 }];
+const QR_ALIGN = [null, [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]];
+const QR_MASK = [
+  (r, c) => (r + c) % 2 === 0,
+  (r, c) => r % 2 === 0,
+  (r, c) => c % 3 === 0,
+  (r, c) => (r + c) % 3 === 0,
+  (r, c) => (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0,
+  (r, c) => (r * c) % 2 + (r * c) % 3 === 0,
+  (r, c) => ((r * c) % 2 + (r * c) % 3) % 2 === 0,
+  (r, c) => ((r + c) % 2 + (r * c) % 3) % 2 === 0];
+const QR_EXP = new Array(512), QR_LOG = new Array(256);
+{ let x = 1; for (let i = 0; i < 255; i++) { QR_EXP[i] = x; QR_LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; } for (let i = 255; i < 512; i++) QR_EXP[i] = QR_EXP[i - 255]; }
+const qrMul = (a, b) => (a && b) ? QR_EXP[QR_LOG[a] + QR_LOG[b]] : 0;
+function qrGen(n) {   // Generatorpolynom vom Grad n, ohne führende 1
+  let g = [1];
+  for (let i = 0; i < n; i++) {
+    const ng = new Array(g.length + 1).fill(0);
+    for (let j = 0; j < g.length; j++) { ng[j] ^= g[j]; ng[j + 1] ^= qrMul(g[j], QR_EXP[i]); }
+    g = ng;
+  }
+  return g.slice(1);
+}
+function qrEcc(data, gen) {   // Reed-Solomon-Rest
+  const r = new Array(gen.length).fill(0);
+  for (const d of data) {
+    const f = d ^ r[0];
+    r.shift(); r.push(0);
+    if (f) for (let i = 0; i < gen.length; i++) r[i] ^= qrMul(gen[i], f);
+  }
+  return r;
+}
+function qrVersion(len) {
+  for (let v = 1; v <= 10; v++) {
+    const t = QR_TAB[v], cw = t.g1n * t.g1d + t.g2n * t.g2d;
+    if (len <= Math.floor((cw * 8 - 4 - (v <= 9 ? 8 : 16)) / 8)) return v;
+  }
+  throw new Error('zu lang für einen QR-Code');
+}
+function qrCodewords(bytes, v) {
+  const t = QR_TAB[v], cap = (t.g1n * t.g1d + t.g2n * t.g2d) * 8;
+  const bits = [];
+  const put = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+  put(0b0100, 4);                                   // Modus: Byte
+  put(bytes.length, v <= 9 ? 8 : 16);
+  for (const b of bytes) put(b, 8);
+  for (let i = 0; i < 4 && bits.length < cap; i++) bits.push(0);   // Terminator
+  while (bits.length % 8) bits.push(0);
+  for (let pad = 0xec; bits.length < cap; pad ^= 0xec ^ 0x11) put(pad, 8);
+  const data = [];
+  for (let i = 0; i < bits.length; i += 8) { let x = 0; for (let j = 0; j < 8; j++) x = (x << 1) | bits[i + j]; data.push(x); }
+  const blocks = []; let p = 0;
+  for (let i = 0; i < t.g1n; i++) { blocks.push(data.slice(p, p + t.g1d)); p += t.g1d; }
+  for (let i = 0; i < t.g2n; i++) { blocks.push(data.slice(p, p + t.g2d)); p += t.g2d; }
+  const gen = qrGen(t.ecc), eccs = blocks.map(b => qrEcc(b, gen));
+  const out = [], maxD = Math.max(...blocks.map(b => b.length));
+  for (let i = 0; i < maxD; i++) for (const b of blocks) if (i < b.length) out.push(b[i]);
+  for (let i = 0; i < t.ecc; i++) for (const e of eccs) out.push(e[i]);
+  return out;
+}
+function qrFormatBits(mask) {
+  const d = (0b01 << 3) | mask;                     // Fehlerkorrektur L = 01
+  let r = d;
+  for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537);
+  return ((d << 10) | r) ^ 0x5412;
+}
+function qrVersionBits(v) {
+  let r = v;
+  for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1f25);
+  return (v << 12) | r;
+}
+// Formatbits als [Spalte, Zeile, Bitnummer]
+function qrFormatCells(n) {
+  const c = [];
+  for (let i = 0; i <= 5; i++) c.push([8, i, i]);
+  c.push([8, 7, 6], [8, 8, 7], [7, 8, 8]);
+  for (let i = 9; i < 15; i++) c.push([14 - i, 8, i]);
+  for (let i = 0; i < 8; i++) c.push([n - 1 - i, 8, i]);
+  for (let i = 8; i < 15; i++) c.push([8, n - 15 + i, i]);
+  return c;
+}
+function qrVersionCells(n) {
+  const c = [];
+  for (let i = 0; i < 18; i++) { const a = n - 11 + (i % 3), b = Math.floor(i / 3); c.push([a, b, i], [b, a, i]); }
+  return c;
+}
+function qrPenalty(m, n) {
+  const at = (r, c) => m[r * n + c];
+  let p = 0;
+  // Regel 1: Läufe von 5 oder mehr gleichen Modulen in Zeilen und Spalten
+  for (let a = 0; a < n; a++) for (const vert of [false, true]) {
+    let run = 1;
+    for (let b = 1; b <= n; b++) {
+      const same = b < n && (vert ? at(b, a) === at(b - 1, a) : at(a, b) === at(a, b - 1));
+      if (same) { run++; continue; }
+      if (run >= 5) p += run - 2;
+      run = 1;
+    }
+  }
+  // Regel 2: 2x2-Blöcke gleicher Farbe
+  for (let r = 0; r < n - 1; r++) for (let c = 0; c < n - 1; c++) {
+    const k = at(r, c);
+    if (k === at(r, c + 1) && k === at(r + 1, c) && k === at(r + 1, c + 1)) p += 3;
+  }
+  // Regel 3: Muster 1011101 mit 4 hellen Modulen davor oder dahinter
+  const P1 = [1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0], P2 = [0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1];
+  for (let a = 0; a < n; a++) for (const vert of [false, true]) for (let b = 0; b + 11 <= n; b++) {
+    let f1 = true, f2 = true;
+    for (let k = 0; k < 11; k++) {
+      const x = vert ? at(b + k, a) : at(a, b + k);
+      if (x !== P1[k]) f1 = false;
+      if (x !== P2[k]) f2 = false;
+    }
+    if (f1) p += 40;
+    if (f2) p += 40;
+  }
+  // Regel 4: Anteil dunkler Module
+  let dark = 0;
+  for (let i = 0; i < m.length; i++) dark += m[i];
+  const total = n * n;
+  p += 10 * Math.floor(Math.abs(dark * 20 - total * 10) / total);   // Abweichung vom Anteil 50 % in 5er-Schritten
+  return p;
+}
+function qrMatrix(text, forceMask) {
+  const bytes = Array.from(new TextEncoder().encode(text));
+  const v = qrVersion(bytes.length), n = 17 + 4 * v;
+  const mod = new Uint8Array(n * n), fn = new Uint8Array(n * n);
+  const put = (x, y, dark) => { mod[y * n + x] = dark ? 1 : 0; fn[y * n + x] = 1; };
+  // Positionsmarkierungen mit hellem Rahmen
+  for (const [cx, cy] of [[0, 0], [n - 7, 0], [0, n - 7]])
+    for (let i = -1; i <= 7; i++) for (let j = -1; j <= 7; j++) {
+      const x = cx + j, y = cy + i;
+      if (x < 0 || y < 0 || x >= n || y >= n) continue;
+      put(x, y, (i >= 0 && i <= 6 && (j === 0 || j === 6)) || (j >= 0 && j <= 6 && (i === 0 || i === 6)) || (i >= 2 && i <= 4 && j >= 2 && j <= 4));
+    }
+  // Taktmuster
+  for (let i = 8; i < n - 8; i++) { put(6, i, i % 2 === 0); put(i, 6, i % 2 === 0); }
+  // Ausrichtungsmuster
+  const al = QR_ALIGN[v], last = al[al.length - 1];
+  for (const r of al) for (const c of al) {
+    if ((r === 6 && c === 6) || (r === 6 && c === last) || (r === last && c === 6)) continue;
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) put(c + j, r + i, Math.max(Math.abs(i), Math.abs(j)) !== 1);
+  }
+  put(8, n - 8, true);                              // dunkles Modul
+  for (const [x, y] of qrFormatCells(n)) fn[y * n + x] = 1;
+  if (v >= 7) for (const [x, y] of qrVersionCells(n)) fn[y * n + x] = 1;
+  // Daten im Zickzack von rechts unten
+  const cw = qrCodewords(bytes, v), total = cw.length * 8;
+  let bi = 0;
+  for (let right = n - 1; right >= 1; right -= 2) {
+    if (right === 6) right = 5;
+    for (let vert = 0; vert < n; vert++) for (let j = 0; j < 2; j++) {
+      const x = right - j, up = ((right + 1) & 2) === 0, y = up ? n - 1 - vert : vert, k = y * n + x;
+      if (fn[k]) continue;
+      mod[k] = bi < total ? (cw[bi >>> 3] >>> (7 - (bi & 7))) & 1 : 0;
+      bi++;
+    }
+  }
+  const writeMeta = (m, mask) => {
+    const fb = qrFormatBits(mask);
+    for (const [x, y, i] of qrFormatCells(n)) m[y * n + x] = (fb >>> i) & 1;
+    if (v >= 7) { const vb = qrVersionBits(v); for (const [x, y, i] of qrVersionCells(n)) m[y * n + x] = (vb >>> i) & 1; }
+  };
+  const tryMask = mask => {
+    const m = mod.slice();
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (!fn[y * n + x] && QR_MASK[mask](y, x)) m[y * n + x] ^= 1;
+    writeMeta(m, mask);
+    return m;
+  };
+  if (forceMask !== undefined) return { size: n, mod: tryMask(forceMask), mask: forceMask };
+  let best = null, bestMask = 0, bestP = Infinity;
+  for (let mask = 0; mask < 8; mask++) {
+    const m = tryMask(mask), pn = qrPenalty(m, n);
+    if (pn < bestP) { bestP = pn; best = m; bestMask = mask; }
+  }
+  return { size: n, mod: best, mask: bestMask };
+}
+function qrSvg(text, forceMask) {
+  const q = qrMatrix(text, forceMask), n = q.size, b = 4;
+  let d = '';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.mod[y * n + x]) d += `M${x + b} ${y + b}h1v1h-1z`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 2 * b} ${n + 2 * b}" shape-rendering="crispEdges" role="img" aria-label="QR-Code zum Austausch"><rect width="100%" height="100%" fill="#fff"/><path fill="#000" d="${d}"/></svg>`;
+}
+let qrText = '';   // zuletzt gezeichneter Link; neu gezeichnet, sobald sich der Schlüssel ändert
+function qrBox(text) {
+  try { return qrSvg(text); }
+  catch (e) { return '<div class="xqrerr">Link zu lang für einen QR-Code – benutze „als link“.</div>'; }
+}
+// ==/QR==
 const btn = (t, f, cls = 'btn ghost sm') => { const b = document.createElement('button'); b.className = cls; b.textContent = t; b.type = 'button'; b.onclick = f; return b; };
 function genKey() {
   const alph = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // ohne 0, 1, I, L, O
@@ -779,6 +984,8 @@ function renderPartnerList() {
   const who = document.createElement('b'); who.textContent = state.me.nick || 'du';
   meline.append('du: ', who, ' · ID ', state.me.id);
   $('#xcode').textContent = state.me.pub ? xcode() : 'schlüssel werden erzeugt …';
+  if (state.me.pub) { const lk = linkFor(xcode()); if (lk !== qrText) { qrText = lk; $('#xQr').innerHTML = qrBox(lk); } }
+  else { qrText = ''; $('#xQr').innerHTML = ''; }
   const box = $('#partnerList'); box.replaceChildren();
   const list = partnersOf(m);
   if (!list.length) {
@@ -911,6 +1118,7 @@ async function exchange() {
     const shownName = touched[0].name;
     log('ok', `schlüsseltausch · alle ${touched.length} maschinen · ${shownName} · ${shortId(peer)} · sicherheitscode ${safety}`);
     toast(`Getauscht mit ${shownName} – gilt für alle Maschinen`);
+    log('info', `tipp · falls ${shownName} dich noch nicht hat: deinen link zurückschicken (als link)`);
     // Kontakt dort öffnen, wo man gerade ist, sonst in der ersten Maschine
     const here = touched.find(p => p.m === state.active) || touched[0];
     openPartner(here.id);
@@ -1049,6 +1257,7 @@ $('#panicBtn').onclick = () => wipeAll('Notfall ausgelöst: Alles auf diesem Ger
 $('#xAdd').onclick = exchange;
 $('#xIn').addEventListener('keydown', e => { if (e.key === 'Enter') exchange(); });
 $('#xCopy').onclick = () => { if (state.me.pub) copy(xcode(), 'Austausch-Code'); else toast('Schlüssel werden noch erzeugt'); };
+$('#xLink').onclick = () => { if (state.me.pub) copy(linkFor(xcode()), 'Austausch-Link'); else toast('Schlüssel werden noch erzeugt'); };
 $('#composer').onsubmit = e => { e.preventDefault(); send(); };
 $('#msg').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
 $('#msg').addEventListener('input', e => { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 160) + 'px'; });
