@@ -447,9 +447,10 @@ const DESC = {
   playfair: 'Digraphen-Verschlüsselung mit einem 5×5-Buchstabenquadrat aus dem Schlüssel (J wird zu I). Historisch, nicht sicher. Doppelte Buchstaben und ein offenes Ende bekommen ein X, das beim Entschlüsseln stehen bleibt.',
   columnar: 'Der Text wird zeilenweise in ein Raster geschrieben und spaltenweise in einer aus dem Schlüssel abgeleiteten Reihenfolge gelesen. Historisch, nicht sicher. Nur A–Z; beim Entschlüsseln kommt der Text genau zurück.',
 };
-// Paket: [AGT:TAG] ID  body  bzw. [AGT:TAG:ONCE] ID  body. Die ID ist die Absender-ID (20 Zeichen).
-const WIRE = /^\s*\[AGT:([A-Z]+)(:ONCE)?\]\s*(?:([A-Z0-9]{5}(?:-[A-Z0-9]{5}){3})\s+)?([\s\S]+?)\s*$/;
-const wireOf = (m, body, once = false, from = null) => `[AGT:${ENGINE[m].tag}${once ? ':ONCE' : ''}] ${from ? from + ' ' : ''}${body}`;
+// Paket: [AGT:TAG] ID <nickname> body bzw. [AGT:TAG:ONCE] ID <nickname> body. ID = Absender-ID (20 Zeichen), Nickname optional.
+const WIRE = /^\s*\[AGT:([A-Z]+)(:ONCE)?\]\s*(?:([A-Z0-9]{5}(?:-[A-Z0-9]{5}){3})(?:\s+<([^<>\[\]]{1,24})>)?\s+)?([\s\S]+?)\s*$/;
+const nickOk = s => String(s || '').replace(/[^\p{L}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+const wireOf = (m, body, once = false, from = null, nick = '') => `[AGT:${ENGINE[m].tag}${once ? ':ONCE' : ''}] ${from ? from + (nick ? ` <${nick}>` : '') + ' ' : ''}${body}`;
 const PIN_RE = /^\d{4,8}$/;
 // 20 Zeichen, angezeigt als XXXXX-XXXXX-XXXXX-XXXXX; null wenn ungültig
 const normId = s => { const t = String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return t.length === 20 ? t.match(/.{5}/g).join('-') : null; };
@@ -574,7 +575,7 @@ function idCard() {
   nick.id = 'nickIn'; nick.maxLength = 24; nick.placeholder = 'nickname'; nick.value = state.me.nick;
   nick.autocomplete = 'off'; nick.spellcheck = false;
   row.append(nick, btn('nickname speichern', () => {
-    state.me.nick = nick.value.trim().slice(0, 24); save(); log('ok', 'nickname gespeichert'); renderAll();
+    state.me.nick = nickOk(nick.value); save(); log('ok', 'nickname gespeichert'); renderAll();
   }, 'btn ghost sm'));
   const idv = document.createElement('div'); idv.className = 'idval'; idv.textContent = state.me.id;
   const acts = document.createElement('div'); acts.className = 'acts';
@@ -668,7 +669,7 @@ function renderFeed() {
     const meta = document.createElement('div'); meta.className = 'meta';
     const who = document.createElement('b'); who.textContent = x.dir === 'out' ? 'OUT' : 'IN';
     meta.append('[' + new Date(x.t).toTimeString().slice(0, 8) + '] ', who, ` · ${ENGINE[m].name} · ${x.dir === 'out' ? 'verschlüsselt' : 'entschlüsselt'}`);
-    if (x.dir === 'in') meta.append(verifiedTag(!!x.viaId));
+    if (x.dir === 'in') { meta.append(verifiedTag(!!x.viaId)); if (x.nick) meta.append(` · von „${x.nick}“`); }
     const txt = document.createElement('div'); txt.className = 'txt'; txt.textContent = x.text;
     const wire = document.createElement('pre'); wire.className = 'wire'; wire.textContent = x.wire;
     const acts = document.createElement('div'); acts.className = 'acts';
@@ -761,7 +762,7 @@ async function send() {
   $('#sendBtn').disabled = true;
   try {
     const body = await ENGINE[m].enc(text, effKey);
-    const wire = wireOf(m, body, once, state.me.id);   // Paket trägt deine ID mit
+    const wire = wireOf(m, body, once, state.me.id, nickOk(state.me.nick));   // Paket trägt deine ID und deinen Nickname mit
     // Einmal-Nachrichten: Klartext wird auch beim Absender nicht gespeichert
     p.msgs.push({ id: rid(), dir: 'out', once, text: once ? '(einmalnachricht – Klartext nicht gespeichert)' : text, wire, t: Date.now() });
     ta.value = ''; ta.style.height = '';
@@ -771,20 +772,30 @@ async function send() {
   } catch (e) { log('err', e.message); toast(e.message); }
   finally { renderView(); }
 }
+// Unbekannter Absender mit ID: Kontakt-Formular vorausfüllen, damit nur noch der Schlüssel fehlt
+function prefillContact(peer, nick) {
+  const ex = partnersOf(state.active).find(p => p.peer === peer);
+  if (ex) { toast(`${ex.name} kennst du schon – schlüssel setzen`); openPartner(ex.id); return; }
+  state.partner = null;
+  $('#pPeer').value = peer; $('#pName').value = nick || '';
+  toast(`Unbekannter absender${nick ? ' „' + nick + '“' : ''} – gemeinsamen schlüssel eintragen`);
+  log('info', `absender ${shortId(peer)} als kontakt vorbereitet – schlüssel eintragen`);
+  $('#pKey').focus();
+}
 async function receive(raw) {
   const mm = WIRE.exec(raw || '');
   if (!mm) { log('err', 'kein gültiges [AGT:…]-Paket'); toast('Kein gültiges Paket'); return; }
   const mid = byTag(mm[1]);
   if (!mid) { log('err', `unbekannte Maschine ${mm[1]}`); toast('Unbekannte Maschine'); return; }
-  const once = !!mm[2], from = mm[3] || null, body = mm[4];
-  const wire = wireOf(mid, body, once, from);
+  const once = !!mm[2], from = mm[3] || null, fromNick = mm[4] || '', body = mm[5];
+  const wire = wireOf(mid, body, once, from, fromNick);
   const id = await sha(wire);
   if (state.burned[id]) { log('warn', 'einmalnachricht bereits verbrannt – wird nicht geöffnet'); toast('Bereits gelesen – verbrannt'); return; }
   const all = partnersOf(mid).filter(p => p.key);
   if (!all.length) {
     state.active = mid; state.partner = null; reveal = null; save(); renderAll();
     log('warn', `paket für ${ENGINE[mid].name} – noch kein kontakt mit schlüssel`);
-    toast('Erst einen Kontakt mit Schlüssel anlegen');
+    if (from) prefillContact(from, fromNick); else toast('Erst einen Kontakt mit Schlüssel anlegen');
     return;
   }
   const pin = $('#pinRecv').value.trim();
@@ -818,6 +829,7 @@ async function receive(raw) {
       log('warn', `${ENGINE[mid].name}: kein kontakt passt – paket bleibt verschlossen`);
       toast('Kein Kontakt passt');
     }
+    if (from) prefillContact(from, fromNick);
     save(); renderAll();
     return;
   }
@@ -831,7 +843,7 @@ async function receive(raw) {
     log('ok', `einmal entschlüsselt · ${hit.name} · ${tag} · paket verbrannt`);
     toast('Einmalnachricht geöffnet – danach gelöscht');
   } else {
-    hit.msgs.push({ id: rid(), dir: 'in', text, wire, t: Date.now(), viaId });
+    hit.msgs.push({ id: rid(), dir: 'in', text, wire, t: Date.now(), viaId, nick: fromNick });
     log(viaId ? 'ok' : 'warn', `decrypt ✓ · ${hit.name} · ${ENGINE[mid].name} · ${tag}`);
     toast(viaId ? `✓ ${hit.name} – bestätigt` : 'Entschlüsselt – ID nicht bestätigt');
   }
