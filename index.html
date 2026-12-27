@@ -125,7 +125,7 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
 .entry.warn{border-color:var(--warn);color:#c8a95a}
 .entry.err{border-color:var(--err);color:#d88}
 .entry .t{color:#44505c;margin-right:6px}
-.oncebar{display:flex;gap:12px;align-items:center;padding:8px 18px;border-top:1px solid var(--line);background:var(--panel)}
+.oncebar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:8px 18px;border-top:1px solid var(--line);background:var(--panel)}
 .chk{display:flex;gap:6px;align-items:center;color:var(--dim);font-size:12px;white-space:nowrap}
 .pin{width:160px;flex:none}
 .recv .pin{flex:none;width:160px}
@@ -147,6 +147,7 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
 .scanov{position:fixed;inset:0;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}.scanov[hidden]{display:none}.scanbox{width:min(92vw,420px);display:flex;flex-direction:column;gap:10px}#scanVid{width:100%;border-radius:8px;background:#000}.scanhead{display:flex;justify-content:space-between;align-items:center;gap:8px}.scanfile{text-align:center;cursor:pointer}
 .recvrow{flex-wrap:wrap}
 @media (max-width:520px){.recvrow #inWire{flex:1 1 100%}}
+.msg.plain{border-style:dashed}
 </style>
 </head>
 <body>
@@ -215,7 +216,10 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
         </div>
       </div>
       <div class="oncebar" id="oncebar">
-        <label class="chk"><input type="checkbox" id="onceChk"> Einmalnachricht (Maschine + Schlüssel + PIN)</label>
+        <span class="sec">// modus</span>
+        <button class="btn ghost sm" id="modeNorm" type="button">normal</button>
+        <button class="btn primary sm" id="modeEnc" type="button">verschlüsselt</button>
+        <label class="chk" id="onceLbl"><input type="checkbox" id="onceChk"> Einmalnachricht (Maschine + Schlüssel + PIN)</label>
         <input id="pinSend" class="pin" type="password" inputmode="numeric" maxlength="8" placeholder="PIN 4–8 Ziffern" autocomplete="off" disabled>
       </div>
       <form class="composer" id="composer">
@@ -517,6 +521,7 @@ const PIN_RE = /^\d{4,8}$/;
 const normId = s => { const t = String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return t.length === 20 ? t.match(/.{5}/g).join('-') : null; };
 const sha = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', te(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
 let reveal = null;   // einmal geöffnete Nachricht – nur im Speicher, nie in der Historie
+let msgMode = 'enc';  // 'enc' verschlüsselt (Standard) oder 'norm' unverschlüsselt (nur Text, kein Schlüssel nötig)
 const byTag = tag => Object.keys(ENGINE).find(k => ENGINE[k].tag === tag);
 
 // ---- State: Identität (ID, Nickname, Schlüsselpaar), Kontakte je Maschine (Schlüssel aus Austausch, Verlauf) ----
@@ -565,6 +570,8 @@ const b64u = u8 => b64(u8).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/
 const unb64u = s => unb64(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4));
 const ECDH = { name: 'ECDH', namedCurve: 'P-256' };
 const xcode = () => `[AGT:KEY] ${state.me.id}${state.me.nick ? ` <${state.me.nick}>` : ''} ${state.me.pub}`;
+const PLAIN_RE = /^\s*\[AGT:TXT\]\s+([A-Z0-9]{5}(?:-[A-Z0-9]{5}){3})(?:\s+<([^<>\[\]]{1,24})>)?\s+([\s\S]+?)\s*$/;
+const plainWire = (from, nick, body) => `[AGT:TXT] ${from}${nick ? ` <${nick}>` : ''} ${body}`;
 const KEY_RE = /^\s*\[AGT:KEY\]\s+([A-Z0-9]{5}(?:-[A-Z0-9]{5}){3})(?:\s+<([^<>\[\]]{1,24})>)?\s+([A-Za-z0-9_-]{80,100})\s*$/;
 let idPromise = null;
 function ensureIdentity() {
@@ -617,6 +624,14 @@ function toast(msg) {
 async function copy(text, what) {
   try { await navigator.clipboard.writeText(text); toast(what + ' kopiert'); log('ok', 'clipboard · ' + what); }
   catch { window.prompt('Zum Kopieren:', text); }
+}
+// Teilen-Menü des Geräts (Handy), sonst kopieren. Muss direkt aus dem Klick aufgerufen werden.
+async function shareOrCopy(text, what) {
+  if (navigator.share) {
+    try { await navigator.share({ text }); log('ok', `teilen · ${what}`); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  copy(text, what);
 }
 const linkFor = wire => location.href.split('#')[0] + '#msg=' + encodeURIComponent(wire);
 // ==QR==
@@ -1038,9 +1053,15 @@ function renderView() {
       ? '● manueller schlüssel (alt) – bitte einmal per austausch ersetzen'
       : '○ noch nicht getauscht – tauscht die codes in der kontaktliste';
   $('#keyForget').disabled = !hk;
-  $('#msg').disabled = !hk;
-  $('#sendBtn').disabled = !hk;
-  $('#msg').placeholder = hk ? 'Klartext eingeben…' : 'erst codes tauschen';
+  const plain = msgMode === 'norm';
+  $('#msg').disabled = !hk && !plain;
+  $('#sendBtn').disabled = !hk && !plain;
+  $('#msg').placeholder = plain ? 'Nachricht schreiben (unverschlüsselt)…' : hk ? 'Klartext eingeben…' : 'erst codes tauschen';
+  $('#sendBtn').textContent = plain ? 'senden ⏎' : 'verschlüsseln ⏎';
+  $('#modeNorm').className = plain ? 'btn primary sm' : 'btn ghost sm';
+  $('#modeEnc').className = plain ? 'btn ghost sm' : 'btn primary sm';
+  $('#onceLbl').hidden = plain;
+  $('#pinSend').hidden = plain;
 }
 function renderFeed() {
   const feed = $('#feed'); feed.replaceChildren();
@@ -1062,13 +1083,22 @@ function renderFeed() {
     const el = document.createElement('div'); el.className = 'msg ' + x.dir;
     const meta = document.createElement('div'); meta.className = 'meta';
     const who = document.createElement('b'); who.textContent = x.dir === 'out' ? 'OUT' : 'IN';
-    meta.append('[' + new Date(x.t).toTimeString().slice(0, 8) + '] ', who, ` · ${ENGINE[m].name} · ${x.dir === 'out' ? 'verschlüsselt' : 'entschlüsselt'}`);
-    if (x.dir === 'in') { meta.append(verifiedTag(!!x.viaId)); if (x.nick) meta.append(` · von „${x.nick}“`); }
     const txt = document.createElement('div'); txt.className = 'txt'; txt.textContent = x.text;
-    const wire = document.createElement('pre'); wire.className = 'wire'; wire.textContent = x.wire;
     const acts = document.createElement('div'); acts.className = 'acts';
-    acts.append(btn('copy cipher', () => copy(x.wire, 'Ciphertext')), btn('link', () => copy(linkFor(x.wire), 'Link')));
-    el.append(meta, txt, wire, acts);
+    if (x.plain) {
+      el.classList.add('plain');
+      meta.append('[' + new Date(x.t).toTimeString().slice(0, 8) + '] ', who, ' · normal · unverschlüsselt');
+      if (x.dir === 'in') { meta.append(' · absender ungeprüft'); if (x.nick) meta.append(` · von „${x.nick}“`); }
+      if (x.dir === 'out') acts.append(btn('teilen', () => shareOrCopy(x.wire, 'Nachricht')));
+      acts.append(btn('kopieren', () => copy(x.wire, 'Paket')));
+      el.append(meta, txt, acts);
+    } else {
+      meta.append('[' + new Date(x.t).toTimeString().slice(0, 8) + '] ', who, ` · ${ENGINE[m].name} · ${x.dir === 'out' ? 'verschlüsselt' : 'entschlüsselt'}`);
+      if (x.dir === 'in') { meta.append(verifiedTag(!!x.viaId)); if (x.nick) meta.append(` · von „${x.nick}“`); }
+      const wire = document.createElement('pre'); wire.className = 'wire'; wire.textContent = x.wire;
+      acts.append(btn('copy cipher', () => copy(x.wire, 'Ciphertext')), btn('link', () => copy(linkFor(x.wire), 'Link')));
+      el.append(meta, txt, wire, acts);
+    }
     feed.append(el);
   }
   if (hasReveal) {
@@ -1155,10 +1185,19 @@ function removePartner() {
   state.partners = state.partners.filter(x => x !== p);
   state.partner = null; reveal = null; save(); log('warn', `kontakt gelöscht · ${p.name}`); renderAll();
 }
+function sendPlain(p, text) {
+  const wire = plainWire(state.me.id, nickOk(state.me.nick), text);
+  p.msgs.push({ id: rid(), dir: 'out', plain: true, text, wire, t: Date.now() });
+  const ta = $('#msg'); ta.value = ''; ta.style.height = '';
+  save(); renderAll();
+  log('ok', `normal · an ${p.name} · ${text.length} zeichen`);
+  shareOrCopy(wire, 'Nachricht');   // hier noch im Klick, damit das Teilen-Menü aufgeht
+}
 async function send() {
   const p = curPartner(); if (!p) return;
-  if (!p.key) { toast('Erst die codes tauschen'); return; }
   const ta = $('#msg'); const text = ta.value.trim(); if (!text) return;
+  if (msgMode === 'norm') { sendPlain(p, text); return; }
+  if (!p.key) { toast('Erst die codes tauschen'); return; }
   const m = p.m, once = $('#onceChk').checked;
   let effKey = p.key;
   if (once) {
@@ -1189,8 +1228,29 @@ function prefillContact(peer, nick) {
   log('info', `absender ${shortId(peer)} unbekannt – austausch-code anfordern`);
   $('#xIn').focus();
 }
+// Normale Nachricht: keine Entschlüsselung, daher ist der Absender nur behauptet (die ID steht im Klartext)
+function receivePlain(raw, from, nick, text) {
+  const packet = raw.trim();
+  const cands = Object.keys(ENGINE).flatMap(m => partnersOf(m).filter(p => p.peer === from));
+  const hit = cands.find(p => p.m === state.active) || cands[0];
+  if (!hit) {
+    state.active = state.active || Object.keys(ENGINE)[0];
+    state.partner = null; reveal = null; save(); renderAll();
+    log('warn', `normale nachricht von unbekannt ${shortId(from)} – erst codes tauschen`);
+    prefillContact(from, nick);
+    return;
+  }
+  if (hit.msgs.some(x => x.wire === packet)) { toast('Diese Nachricht steht schon im Verlauf'); return; }
+  hit.msgs.push({ id: rid(), dir: 'in', plain: true, text, wire: packet, t: Date.now(), viaId: false, nick });
+  $('#inWire').value = '';
+  state.active = hit.m; state.partner = hit.id;
+  log('info', `normal · von ${hit.name} · unverschlüsselt, absender ungeprüft`);
+  toast(`Nachricht von ${hit.name} (unverschlüsselt)`);
+  save(); renderAll();
+}
 async function receive(raw) {
   if (/^\s*\[AGT:KEY\]/.test(raw || '')) { $('#xIn').value = raw.trim(); exchange(); return; }
+  const pm = PLAIN_RE.exec(raw || ''); if (pm) return receivePlain(raw, pm[1], pm[2] || '', pm[3]);
   const mm = WIRE.exec(raw || '');
   if (!mm) { log('err', 'kein gültiges [AGT:…]-Paket'); toast('Kein gültiges Paket'); return; }
   const mid = byTag(mm[1]);
@@ -1264,6 +1324,8 @@ async function receive(raw) {
 // ---- Events ----
 $('#backBtn').onclick = goBack;
 $('#onceChk').addEventListener('change', renderView);
+$('#modeNorm').onclick = () => { msgMode = 'norm'; toast('normal = unverschlüsselt: wer das Paket liest, kann den Text lesen'); renderView(); };
+$('#modeEnc').onclick = () => { msgMode = 'enc'; renderView(); };
 $('#keyForget').onclick = forgetKey;
 $('#clearBtn').onclick = clearHistory;
 $('#delBtn').onclick = removePartner;
