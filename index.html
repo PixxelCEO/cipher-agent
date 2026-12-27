@@ -129,7 +129,12 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
 .chk{display:flex;gap:6px;align-items:center;color:var(--dim);font-size:12px;white-space:nowrap}
 .pin{width:160px;flex:none}
 .idcard .row{flex-wrap:wrap}
-@media (max-width:520px){ .dmscard .row{flex-direction:column;align-items:stretch} .dmscard .row .pin{width:100%} }
+.dmscard .dmsbox{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:12px}
+.dmscard .dmsbox .lbl{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.dmscard .dmsfields{display:flex;gap:8px;flex-wrap:wrap}
+.dmscard .dmsfields .pin{width:auto;flex:1 1 140px;min-width:0}
+.dmscard .dmsbottom{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+@media (max-width:520px){ .dmscard .dmsfields .pin{flex:1 1 100%} .dmscard .dmsbottom .btn{flex:1 1 100%} }
 .recv .pin{flex:none;width:160px}
 .once{border-color:rgba(240,180,41,.45)}
 .once .meta b{color:var(--warn)}
@@ -921,39 +926,41 @@ async function pinOk(pin, d) {   // nur aufrufen, wenn schon eine PIN gesetzt is
 }
 async function dmsOk() {
   const d = dmsRead() || { on: true, lastOk: Date.now() };
-  const pin = $('#dmsPin').value.trim();
-  if (!DMS_PIN_RE.test(pin)) { toast('PIN eingeben: 6–8 Ziffern'); return; }
-  let pinSalt = d.pinSalt, pinHash = d.pinHash;
-  if (pinHash) {
-    if (!(await pinOk(pin, d))) { log('warn', 'selbstzerstörung · falsche PIN beim OK'); toast('Falsche PIN – kein OK gespeichert'); return; }
-  } else {
-    // erste Einrichtung: die PIN, die jetzt eingegeben wird, gilt ab jetzt
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    pinSalt = b64u(salt);
-    pinHash = await pinHashOf(pin, salt);
+  const pinEl = $('#dmsPin'), pin2El = $('#dmsPin2');
+  const pin = pinEl.value.trim(), pin2 = pin2El ? pin2El.value.trim() : '';
+  // Das Eingabefeld wird bei jedem Druck geleert, egal wie es ausgeht
+  pinEl.value = ''; if (pin2El) pin2El.value = '';
+  if (d.pinHash) {
+    if (!DMS_PIN_RE.test(pin) || !(await pinOk(pin, d))) { log('warn', 'selbstzerstörung · falsche PIN beim OK'); toast('Falsche PIN – kein OK gespeichert'); renderAll(); return; }
+    dmsWrite({ ...d, on: true, lastOk: Date.now() });
+    log('ok', 'selbstzerstörung · OK mit PIN gedrückt, nächste frist 24 h');
+    toast('OK gespeichert – nächste Frist in 24 h');
+    renderAll(); return;
   }
-  dmsWrite({ ...d, on: true, lastOk: Date.now(), pinSalt, pinHash });
-  $('#dmsPin').value = '';
-  log('ok', 'selbstzerstörung · OK mit PIN gedrückt, nächste frist 24 h');
-  toast('OK gespeichert – nächste Frist in 24 h');
+  // erste Einrichtung: PIN zweimal eingeben, gilt erst, wenn beide Eingaben gleich sind
+  if (!DMS_PIN_RE.test(pin)) { toast('PIN: 6–8 Ziffern'); renderAll(); return; }
+  if (pin !== pin2) { toast('Die beiden PINs sind nicht gleich – noch einmal eingeben'); renderAll(); return; }
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const pinHash = await pinHashOf(pin, salt);
+  dmsWrite({ ...d, on: true, lastOk: Date.now(), pinSalt: b64u(salt), pinHash });
+  log('ok', 'selbstzerstörung · PIN festgelegt, gilt bis zum NOTFALL');
+  toast('PIN festgelegt – sie gilt, bis du den NOTFALL-Knopf drückst');
   renderAll();
 }
 async function dmsToggle() {
   const d = dmsRead() || { on: true, lastOk: Date.now() };
+  const pinEl = $('#dmsPin'), pin = pinEl ? pinEl.value.trim() : '';
+  if (pinEl) pinEl.value = '';
   if (d.on) {
     // Ausschalten nur mit PIN, sonst ließe sich die Selbstzerstörung einfach abschalten
-    if (d.pinHash) {
-      const pin = $('#dmsPin').value.trim();
-      if (!DMS_PIN_RE.test(pin) || !(await pinOk(pin, d))) { toast('Zum Ausschalten die richtige PIN eingeben'); return; }
-    }
-    if (!confirm('Selbstzerstörung ausschalten? Dann löscht die App nichts mehr automatisch.')) return;
+    if (d.pinHash && (!DMS_PIN_RE.test(pin) || !(await pinOk(pin, d)))) { toast('Zum Ausschalten die richtige PIN eingeben'); renderAll(); return; }
+    if (!confirm('Selbstzerstörung ausschalten? Dann löscht die App nichts mehr automatisch.')) { renderAll(); return; }
     dmsWrite({ ...d, on: false });
     log('warn', 'selbstzerstörung · ausgeschaltet');
   } else {
     dmsWrite({ ...d, on: true, lastOk: Date.now() });
     log('ok', 'selbstzerstörung · eingeschaltet, frist 24 h ab jetzt');
   }
-  $('#dmsPin').value = '';
   renderAll();
 }
 function dmsCheck() {
@@ -965,16 +972,13 @@ function updateDms() {
   const el = document.getElementById('dmsLine');
   if (!el || dead) return;
   const d = dmsRead();
-  const ph = document.getElementById('dmsPinHint');
-  if (ph) ph.textContent = d && d.pinHash
-    ? 'PIN gesetzt · nötig zum OK und zum Ausschalten. Der NOTFALL-Knopf braucht keine PIN.'
-    : 'Noch keine PIN. Die erste PIN, die du mit OK eingibst, wird fest gesetzt (6–8 Ziffern).';
   if (!d || !d.on) { el.textContent = 'ausgeschaltet – die App löscht nichts automatisch.'; el.className = 'dmsline wn'; return; }
   const due = d.lastOk + DAY_MS, left = due - Date.now(), mins = Math.max(0, Math.floor(left / 60000));
   el.textContent = `letztes OK: ${new Date(d.lastOk).toLocaleString('de-DE')} · nächstes OK bis ${new Date(due).toLocaleString('de-DE')} (noch ${Math.floor(mins / 60)} h ${mins % 60} min)`;
   el.className = 'dmsline' + (left < 4 * 3600 * 1000 ? ' wn' : '');
 }
 function dmsCard() {
+  const cur = dmsRead(), hasPin = !!(cur && cur.pinHash), isOn = cur ? !!cur.on : true;
   const card = document.createElement('div'); card.className = 'card idcard dmscard';
   const h = document.createElement('h4');
   const d = document.createElement('span'); d.className = 'dot'; d.style.background = 'var(--err)';
@@ -983,16 +987,36 @@ function dmsCard() {
   h.append(d, t, chip);
   const line = document.createElement('div'); line.id = 'dmsLine'; line.className = 'dmsline';
   const p = document.createElement('p');
-  p.textContent = 'Drück mindestens einmal in 24 Stunden OK – mit deiner PIN. Passiert das nicht, löscht die App alles auf diesem Gerät, spätestens beim nächsten Öffnen. Der NOTFALL-Knopf oben rechts löscht sofort.';
-  const row = document.createElement('div'); row.className = 'row';
+  p.textContent = 'Drück mindestens einmal in 24 Stunden OK. Passiert das nicht, löscht die App alles auf diesem Gerät. Der NOTFALL-Knopf oben rechts löscht sofort, ohne PIN.';
+  const box = document.createElement('div'); box.className = 'dmsbox';
+  const lbl = document.createElement('div'); lbl.className = 'lbl';
+  const fields = document.createElement('div'); fields.className = 'dmsfields';
   const pin = document.createElement('input');
-  pin.id = 'dmsPin'; pin.className = 'pin'; pin.type = 'password'; pin.inputMode = 'numeric'; pin.maxLength = 8;
-  pin.placeholder = 'PIN 6–8 Ziffern'; pin.autocomplete = 'off';
+  pin.id = 'dmsPin'; pin.className = 'pin'; pin.type = 'password'; pin.inputMode = 'numeric'; pin.maxLength = 8; pin.autocomplete = 'off';
   pin.addEventListener('keydown', e => { if (e.key === 'Enter') dmsOk(); });
-  const cur = dmsRead(), isOn = cur ? !!cur.on : true;
-  row.append(pin, btn('OK – ich bin da', dmsOk, 'btn primary sm'), btn(isOn ? 'selbstzerstörung ausschalten' : 'selbstzerstörung einschalten', dmsToggle, 'btn ghost sm'));
-  const ph = document.createElement('div'); ph.id = 'dmsPinHint'; ph.className = 'hint';
-  card.append(h, line, p, row, ph);
+  fields.append(pin);
+  if (hasPin) {
+    lbl.textContent = 'deine PIN';
+    pin.placeholder = 'PIN eingeben';
+  } else {
+    lbl.textContent = '1. PIN festlegen – zweimal eingeben';
+    pin.placeholder = 'PIN (6–8 Ziffern)';
+    const pin2 = document.createElement('input');
+    pin2.id = 'dmsPin2'; pin2.className = 'pin'; pin2.type = 'password'; pin2.inputMode = 'numeric'; pin2.maxLength = 8; pin2.autocomplete = 'off';
+    pin2.placeholder = 'PIN noch einmal';
+    pin2.addEventListener('keydown', e => { if (e.key === 'Enter') dmsOk(); });
+    fields.append(pin2);
+  }
+  const hint = document.createElement('div'); hint.id = 'dmsPinHint'; hint.className = 'hint';
+  hint.textContent = hasPin
+    ? 'Nach jedem Druck wird das Feld leer. Ausschalten braucht die PIN.'
+    : 'Diese PIN gilt, bis du den NOTFALL-Knopf drückst. Gespeichert wird nur ihr Hash.';
+  const bottom = document.createElement('div'); bottom.className = 'dmsbottom';
+  bottom.append(
+    btn(hasPin ? 'OK – ich bin da' : 'PIN festlegen und OK', dmsOk, 'btn primary sm'),
+    btn(isOn ? 'selbstzerstörung ausschalten' : 'selbstzerstörung einschalten', dmsToggle, 'btn ghost sm'));
+  box.append(lbl, fields, hint, bottom);
+  card.append(h, line, p, box);
   return card;
 }
 function renderPicker() {
