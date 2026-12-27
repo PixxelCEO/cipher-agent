@@ -197,7 +197,7 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
             <button class="btn primary" id="xAdd" type="button">tauschen</button>
             <button class="btn ghost" id="xScan" type="button">QR scannen</button>
           </div>
-          <p class="hint">Der Austausch-Code enthält deine ID und deinen öffentlichen Schlüssel. Beides darf offen verschickt werden. Den gemeinsamen Schlüssel berechnet jede Seite selbst; er steht in keinem Code. Ein Tausch richtet alle fünf Maschinen ein. Den Link darfst du verschicken: wer ihn öffnet, tauscht damit automatisch mit dir. Wer den Link bekommt, wird dein Kontakt, also vergleicht den Sicherheitscode am Telefon.</p>
+          <p class="hint">Der Austausch-Code enthält deine ID und deinen öffentlichen Schlüssel. Beides darf offen verschickt werden. Den gemeinsamen Schlüssel berechnet jede Seite selbst; er steht in keinem Code. Ein Tausch richtet den Kontakt ein. Den Link darfst du verschicken: wer ihn öffnet, tauscht damit automatisch mit dir. Wer den Link bekommt, wird dein Kontakt, also vergleicht den Sicherheitscode am Telefon.</p>
         </div>
       </section>
       <div class="keybar" id="keybar">
@@ -498,19 +498,12 @@ async function colDec(body, key) {
 }
 // ==/CRYPTO==
 
+// Nur noch eine Maschine. Die anderen Verfahren (ENIGMA, VIGENÈRE, PLAYFAIR, SPALTENUMSTELLUNG) sind nicht mehr angebunden.
 const ENGINE = {
-  aes:      { enc: aesEnc, dec: aesDec, name: 'AES-256-GCM', tag: 'AES' },
-  enigma:   { enc: enigmaEnc, dec: enigmaDec, name: 'ENIGMA I', tag: 'ENIGMA' },
-  vigenere: { enc: vigEnc, dec: vigDec, name: 'VIGENÈRE', tag: 'VIGENERE' },
-  playfair: { enc: pfEnc, dec: pfDec, name: 'PLAYFAIR', tag: 'PLAYFAIR' },
-  columnar: { enc: colEnc, dec: colDec, name: 'SPALTENUMSTELLUNG', tag: 'SPALTEN' },
+  aes: { enc: aesEnc, dec: aesDec, name: 'AES-256-GCM', tag: 'AES' },
 };
 const DESC = {
   aes: 'Echte moderne Verschlüsselung. PBKDF2 mit 250.000 Runden leitet den Schlüssel ab, AES-256-GCM verschlüsselt und erkennt jede Manipulation. Alle Zeichen bleiben erhalten.',
-  enigma: 'Simulation der Enigma I mit 3 von 5 Rotoren, Ringstellung, Steckerbrett und Umkehrwalze B. Historisch, nicht sicher. Nur A–Z, ohne Zahlen und Leerzeichen.',
-  vigenere: 'Polyalphabetische Verschiebung mit einer aus dem Schlüssel abgeleiteten Folge. Historisch, nicht sicher. Nur A–Z, ohne Zahlen und Leerzeichen.',
-  playfair: 'Digraphen-Verschlüsselung mit einem 5×5-Buchstabenquadrat aus dem Schlüssel (J wird zu I). Historisch, nicht sicher. Doppelte Buchstaben und ein offenes Ende bekommen ein X, das beim Entschlüsseln stehen bleibt.',
-  columnar: 'Der Text wird zeilenweise in ein Raster geschrieben und spaltenweise in einer aus dem Schlüssel abgeleiteten Reihenfolge gelesen. Historisch, nicht sicher. Nur A–Z; beim Entschlüsseln kommt der Text genau zurück.',
 };
 // Paket: [AGT:TAG] ID <nickname> body bzw. [AGT:TAG:ONCE] ID <nickname> body. ID = Absender-ID (20 Zeichen), Nickname optional.
 const WIRE = /^\s*\[AGT:([A-Z]+)(:ONCE)?\]\s*(?:([A-Z0-9]{5}(?:-[A-Z0-9]{5}){3})(?:\s+<([^<>\[\]]{1,24})>)?\s+)?([\s\S]+?)\s*$/;
@@ -548,7 +541,7 @@ state.me = oldMe
   ? { id: oldMe, nick: String(state.me.nick || '').slice(0, 24), pub: state.me.pub || null, jwk: state.me.jwk || null }
   : { id: genKey(), nick: '', pub: null, jwk: null };
 state.partners = (Array.isArray(state.partners) ? state.partners : [])
-  .filter(p => p && ENGINE[p.m] && typeof p.id === 'string' && typeof p.name === 'string');
+  .filter(p => p && typeof p.m === 'string' && typeof p.id === 'string' && typeof p.name === 'string');
 for (const p of state.partners) {
   p.msgs = Array.isArray(p.msgs) ? p.msgs : [];
   p.key = typeof p.key === 'string' ? p.key : null;
@@ -559,7 +552,7 @@ for (const p of state.partners) {
 }
 state.burned = state.burned || {}; state.attempts = state.attempts || {};
 state.active = state.active && ENGINE[state.active] ? state.active : null;
-const sp = state.partners.find(p => p.id === state.partner) || null;
+const sp = state.partners.find(p => p.id === state.partner && ENGINE[p.m]) || null;
 state.partner = sp ? sp.id : null;
 if (sp) state.active = sp.m;
 save();
@@ -1057,7 +1050,7 @@ function renderView() {
   $('#msg').disabled = !hk && !plain;
   $('#sendBtn').disabled = !hk && !plain;
   $('#msg').placeholder = plain ? 'Nachricht schreiben (unverschlüsselt)…' : hk ? 'Klartext eingeben…' : 'erst codes tauschen';
-  $('#sendBtn').textContent = plain ? 'senden ⏎' : 'verschlüsseln ⏎';
+  $('#sendBtn').textContent = plain ? 'senden ⏎' : 'verschlüsseln & senden ⏎';
   $('#modeNorm').className = plain ? 'btn primary sm' : 'btn ghost sm';
   $('#modeEnc').className = plain ? 'btn ghost sm' : 'btn primary sm';
   $('#onceLbl').hidden = plain;
@@ -1160,8 +1153,8 @@ async function exchange() {
     $('#xIn').value = ''; $('#pName').value = '';
     save();
     const shownName = touched[0].name;
-    log('ok', `schlüsseltausch · alle ${touched.length} maschinen · ${shownName} · ${shortId(peer)} · sicherheitscode ${safety}`);
-    toast(`Getauscht mit ${shownName} – gilt für alle Maschinen`);
+    log('ok', `schlüsseltausch · ${shownName} · ${shortId(peer)} · sicherheitscode ${safety}`);
+    toast(`Getauscht mit ${shownName}`);
     log('info', `tipp · falls ${shownName} dich noch nicht hat: „teilen“ tippen und ihm deinen link schicken`);
     // Kontakt dort öffnen, wo man gerade ist, sonst in der ersten Maschine
     const here = touched.find(p => p.m === state.active) || touched[0];
@@ -1215,6 +1208,7 @@ async function send() {
     if (once) $('#pinSend').value = '';
     save(); renderAll();
     log('ok', `cipher.encrypt(machine=${m}${once ? ', einmal, pin' : ''}, absender=${shortId(state.me.id)}) → ${body.length} zeichen`);
+    shareOrCopy(wire, 'verschlüsselte Nachricht');   // direkt versenden: Teilen-Menü oder Kopieren
   } catch (e) { log('err', e.message); toast(e.message); }
   finally { renderView(); }
 }
