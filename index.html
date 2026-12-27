@@ -38,10 +38,12 @@ aside,main{min-height:0;overflow:hidden}
 .item{display:flex;align-items:center;gap:8px;padding:8px 8px;border:1px solid transparent;border-radius:6px;background:none;text-align:left;width:100%}
 .item:hover{background:var(--panel2)}
 .item.on{border-color:var(--line);background:var(--panel2);box-shadow:inset 2px 0 0 var(--ok)}
-.item .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .item .c{color:var(--dim);font-size:11px;white-space:nowrap}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--dim);flex:none;display:inline-block}
 .dot.aes{background:var(--ok)}.dot.enigma{background:var(--warn)}.dot.vigenere{background:var(--in)}
+.dot.playfair{background:#c792ea}.dot.columnar{background:#ff9e64}
+.dot.verified{background:var(--ok);box-shadow:0 0 0 3px rgba(61,214,140,.18)}
 .btn{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:7px 11px;font-size:12px;letter-spacing:.03em;white-space:nowrap}
 .btn:hover{border-color:#334150}
 .btn.primary{background:rgba(61,214,140,.12);border-color:rgba(61,214,140,.5);color:var(--ok)}
@@ -52,6 +54,7 @@ aside,main{min-height:0;overflow:hidden}
 .btn.sm{padding:3px 8px;font-size:11px}
 .foot{margin-top:auto;color:var(--dim);font-size:11px;line-height:1.6}
 .ok{color:var(--ok)}
+.wn{color:var(--warn)}
 .pulse{animation:pulse 1.6s infinite}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
 .main{display:flex;flex-direction:column;min-width:0}
@@ -62,6 +65,8 @@ aside,main{min-height:0;overflow:hidden}
 .chip.aes{color:var(--ok);border-color:rgba(61,214,140,.4)}
 .chip.enigma{color:var(--warn);border-color:rgba(240,180,41,.4)}
 .chip.vigenere{color:var(--in);border-color:rgba(88,166,255,.4)}
+.chip.playfair{color:#c792ea;border-color:rgba(199,146,234,.4)}
+.chip.columnar{color:#ff9e64;border-color:rgba(255,158,100,.4)}
 .stat{font-size:11px;color:var(--dim);white-space:nowrap}
 .picker{flex:1;overflow:auto;padding:18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px;align-content:start}
 .card{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:16px;display:flex;flex-direction:column;gap:10px}
@@ -70,7 +75,24 @@ aside,main{min-height:0;overflow:hidden}
 .card h4 .chip{margin-left:auto}
 .card p{margin:0;color:var(--dim);font-size:12px;line-height:1.6;flex:1}
 .card .meta2{font-size:11px;color:var(--dim)}
+.idcard{grid-column:1 / -1}
+.idval{font-weight:700;font-size:15px;letter-spacing:.08em;color:var(--ok);word-break:break-all}
 .work{flex:1;display:flex;flex-direction:column;min-height:0}
+.pview{flex:1;overflow:auto;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-height:0}
+.meline{display:flex;gap:8px;align-items:center;color:var(--dim);font-size:11px;flex-wrap:wrap}
+.meline b{color:var(--txt)}
+.plist{display:flex;flex-direction:column;gap:8px}
+.plist .empty{margin:8px 0}
+.prow{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:10px 12px}
+.prow:hover{border-color:#2d3a48}
+.prow .n{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.prow .c{color:var(--dim);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46%}
+.prow .c.ok{color:var(--ok)}
+.padd{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.padd .row{flex-wrap:wrap;margin-top:6px}
+#pName{flex:0 0 170px}
+#pPeer{flex:1 1 260px;text-transform:uppercase}
+#pKey{flex:1 1 180px}
 .keybar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
 .keybar input{flex:1;min-width:200px}
 .feed{flex:1;overflow:auto;padding:16px 18px;display:flex;flex-direction:column;gap:14px;min-height:0}
@@ -82,7 +104,7 @@ aside,main{min-height:0;overflow:hidden}
 .msg.in .meta b{color:var(--in)}
 .txt{white-space:pre-wrap;word-break:break-word}
 .wire{margin:8px 0 0;padding:7px 9px;background:#070a0d;border:1px dashed var(--line);border-radius:6px;color:#7d8a99;font-size:11px;white-space:pre-wrap;word-break:break-all;max-height:96px;overflow:auto}
-.acts{display:flex;gap:6px;margin-top:6px}
+.acts{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
 .empty{color:var(--dim);margin:auto;text-align:center;max-width:460px;line-height:1.9}
 .recv{border-top:1px solid var(--line);padding:10px 18px;background:var(--panel)}
 .row{display:flex;gap:8px;align-items:center}
@@ -113,7 +135,7 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
   .mobbar{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
   .mobbar .item{width:auto;white-space:nowrap}
   .top{padding:10px 12px;flex-wrap:wrap}
-  .feed{padding:12px}
+  .feed,.pview{padding:12px}
   .composer,.recv,.keybar{padding-left:12px;padding-right:12px}
   .picker{padding:12px}
 }
@@ -126,6 +148,8 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
     <div class="brand">CIPHER<span>//</span>AGENT<small>kryptomaschinen-messenger</small></div>
     <div class="sec">// maschinen</div>
     <div id="machList" class="list"></div>
+    <div class="sec" id="partSec" hidden>// kontakte</div>
+    <div id="partList" class="list"></div>
     <button class="btn wide" id="installBtn">⤓ als App installieren</button>
     <div class="foot"><span class="ok pulse">●</span> lokal · Schlüssel bleiben im Browser<br><span id="uptime">session 00:00:00</span></div>
   </aside>
@@ -137,13 +161,31 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
       <div class="title" id="title">wähle eine maschine</div>
       <span class="stat" id="stat"></span>
       <button class="btn sm ghost danger" id="clearBtn" hidden>verlauf löschen</button>
+      <button class="btn sm ghost danger" id="delBtn" hidden>kontakt löschen</button>
     </header>
 
     <section class="picker" id="picker"></section>
 
     <div class="work" id="work" hidden>
-      <div class="keybar">
-        <span class="sec">// schlüssel</span>
+      <section class="pview" id="pview">
+        <div class="meline" id="meline"></div>
+        <div class="sec">// kontakte dieser maschine</div>
+        <div id="partnerList" class="plist"></div>
+        <div class="padd">
+          <div class="sec">// kontakt hinzufügen · id des anderen eintragen</div>
+          <div class="row">
+            <input id="pName" maxlength="24" placeholder="nickname (z. B. Anna)" autocomplete="off" spellcheck="false">
+            <input id="pPeer" maxlength="23" placeholder="ID des kontakts  XXXXX-XXXXX-XXXXX-XXXXX" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="row">
+            <input id="pKey" type="password" placeholder="gemeinsamer schlüssel (min. 6)" autocomplete="off" spellcheck="false">
+            <button class="btn ghost" id="pGen" type="button">gen</button>
+            <button class="btn primary" id="pAdd" type="button">kontakt speichern</button>
+          </div>
+        </div>
+      </section>
+      <div class="keybar" id="keybar">
+        <span class="sec">// gemeinsamer schlüssel</span>
         <input id="keyIn" type="password" autocomplete="off" spellcheck="false">
         <button class="btn" id="keySet">setzen</button>
         <button class="btn ghost" id="keyGen">gen</button>
@@ -151,15 +193,15 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
         <span class="hint" id="keyHint" style="width:100%;margin:0"></span>
       </div>
       <section class="feed" id="feed"></section>
-      <div class="recv">
+      <div class="recv" id="recv">
         <div class="sec">// eingehend · [AGT:…]-paket einfügen</div>
         <div class="row" style="margin-top:6px">
-          <input id="inWire" placeholder="[AGT:ENIGMA] ABCDE FGHIJ …" autocomplete="off" spellcheck="false">
+          <input id="inWire" placeholder="[AGT:ENIGMA] ID ABCDE FGHIJ …" autocomplete="off" spellcheck="false">
           <input id="pinRecv" class="pin" type="password" inputmode="numeric" maxlength="8" placeholder="PIN (nur Einmal)" autocomplete="off">
           <button class="btn" id="recvBtn">entschlüsseln</button>
         </div>
       </div>
-      <div class="oncebar">
+      <div class="oncebar" id="oncebar">
         <label class="chk"><input type="checkbox" id="onceChk"> Einmalnachricht (Maschine + Schlüssel + PIN)</label>
         <input id="pinSend" class="pin" type="password" inputmode="numeric" maxlength="8" placeholder="PIN 4–8 Ziffern" autocomplete="off" disabled>
       </div>
@@ -185,7 +227,8 @@ const $ = s => document.querySelector(s);
 const enc = new TextEncoder(), dec = new TextDecoder();
 const te = s => enc.encode(s);
 const rid = () => Math.random().toString(36).slice(2, 10);
-const STORE = 'cipher-agent.v2';
+const STORE = 'cipher-agent.v3';
+const OLD = 'cipher-agent.v2';
 
 // ==CRYPTO==
 const CHECK = 'CHK';
@@ -312,35 +355,144 @@ async function vigDec(body, key) {
   if (!out.startsWith(CHECK)) throw new Error('Schlüssel passt nicht');
   return out.slice(CHECK.length);
 }
+
+// ---- PLAYFAIR (Digraphen, 5×5-Quadrat aus dem Schlüssel, historisch, nicht sicher) ----
+const PF_ALPHA = 'ABCDEFGHIKLMNOPQRSTUVWXYZ';   // ohne J; J wird zu I
+async function pfSquare(key) {
+  const sq = [...PF_ALPHA], B = await keyBytes(key, 64);
+  for (let i = sq.length - 1; i > 0; i--) { const j = B[i] % (i + 1); [sq[i], sq[j]] = [sq[j], sq[i]]; }
+  return sq;
+}
+// Digraphen: doppelte Buchstaben trennt ein X, ein offenes Ende bekommt ein X
+function pfPrepare(t) {
+  let out = '';
+  for (let i = 0; i < t.length;) {
+    const a = t[i], b = t[i + 1];
+    if (b === undefined) { out += a + 'X'; break; }
+    if (a === b) { out += a + 'X'; i += 1; }
+    else { out += a + b; i += 2; }
+  }
+  return out;
+}
+// dir: +1 verschlüsseln, -1 entschlüsseln
+function pfPair(sq, a, b, dir) {
+  const pa = sq.indexOf(a), pb = sq.indexOf(b);
+  const ra = (pa / 5) | 0, ca = pa % 5, rb = (pb / 5) | 0, cb = pb % 5;
+  if (ra === rb) return sq[ra * 5 + (ca + dir + 5) % 5] + sq[rb * 5 + (cb + dir + 5) % 5];
+  if (ca === cb) return sq[((ra + dir + 5) % 5) * 5 + ca] + sq[((rb + dir + 5) % 5) * 5 + cb];
+  return sq[ra * 5 + cb] + sq[rb * 5 + ca];
+}
+async function pfEnc(text, key) {
+  const t = norm(text).replace(/J/g, 'I');
+  if (!t) throw new Error('Nur A–Z (Umlaute ok) – nichts zum Verschlüsseln übrig');
+  const sq = await pfSquare(key), p = pfPrepare(norm(CHECK + t).replace(/J/g, 'I'));
+  let out = '';
+  for (let i = 0; i < p.length; i += 2) out += pfPair(sq, p[i], p[i + 1], 1);
+  return group(out);
+}
+async function pfDec(body, key) {
+  const sq = await pfSquare(key), c = norm(body).replace(/J/g, 'I');
+  if (!c.length || c.length % 2) throw new Error('Paketlänge passt nicht');
+  let out = '';
+  for (let i = 0; i < c.length; i += 2) out += pfPair(sq, c[i], c[i + 1], -1);
+  if (!out.startsWith(CHECK)) throw new Error('Schlüssel passt nicht');
+  return out.slice(CHECK.length);
+}
+
+// ---- SPALTENUMSTELLUNG (Transposition, historisch, nicht sicher) ----
+// Die Länge steht als 3 Buchstaben im Paket, damit beim Entschlüsseln das Auffüll-X wegfällt
+async function colKey(key) {
+  const B = await keyBytes(key, 64), w = 5 + (B[0] % 4), perm = [...Array(w).keys()];
+  for (let i = w - 1; i > 0; i--) { const j = B[i + 1] % (i + 1); [perm[i], perm[j]] = [perm[j], perm[i]]; }
+  return { w, perm };
+}
+const lenTxt = n => code(((n / 676) | 0) % 26) + code(((n / 26) | 0) % 26) + code(n % 26);
+const lenNum = s => ci(s[0]) * 676 + ci(s[1]) * 26 + ci(s[2]);
+async function colEnc(text, key) {
+  const t = norm(text);
+  if (!t) throw new Error('Nur A–Z (Umlaute ok) – nichts zum Verschlüsseln übrig');
+  if (t.length > 17575) throw new Error('Höchstens 17.575 Buchstaben');
+  const { w, perm } = await colKey(key);
+  let p = norm(CHECK) + lenTxt(t.length) + t;
+  while (p.length % w) p += 'X';
+  const rows = p.length / w;
+  let out = '';
+  for (const c of perm) for (let r = 0; r < rows; r++) out += p[r * w + c];
+  return group(out);
+}
+async function colDec(body, key) {
+  const { w, perm } = await colKey(key), c = norm(body);
+  if (!c.length || c.length % w) throw new Error('Paketlänge passt nicht zum Schlüssel');
+  const rows = c.length / w, cells = new Array(c.length);
+  for (let k = 0; k < w; k++) for (let r = 0; r < rows; r++) cells[r * w + perm[k]] = c[k * rows + r];
+  const p = cells.join('');
+  if (!p.startsWith(CHECK)) throw new Error('Schlüssel passt nicht');
+  const n = lenNum(p.slice(3, 6));
+  if (6 + n > p.length) throw new Error('Schlüssel passt nicht');
+  return p.slice(6, 6 + n);
+}
 // ==/CRYPTO==
 
 const ENGINE = {
   aes:      { enc: aesEnc, dec: aesDec, name: 'AES-256-GCM', tag: 'AES' },
   enigma:   { enc: enigmaEnc, dec: enigmaDec, name: 'ENIGMA I', tag: 'ENIGMA' },
   vigenere: { enc: vigEnc, dec: vigDec, name: 'VIGENÈRE', tag: 'VIGENERE' },
+  playfair: { enc: pfEnc, dec: pfDec, name: 'PLAYFAIR', tag: 'PLAYFAIR' },
+  columnar: { enc: colEnc, dec: colDec, name: 'SPALTENUMSTELLUNG', tag: 'SPALTEN' },
 };
 const DESC = {
   aes: 'Echte moderne Verschlüsselung. PBKDF2 mit 250.000 Runden leitet den Schlüssel ab, AES-256-GCM verschlüsselt und erkennt jede Manipulation. Alle Zeichen bleiben erhalten.',
   enigma: 'Simulation der Enigma I mit 3 von 5 Rotoren, Ringstellung, Steckerbrett und Umkehrwalze B. Historisch, nicht sicher. Nur A–Z, ohne Zahlen und Leerzeichen.',
   vigenere: 'Polyalphabetische Verschiebung mit einer aus dem Schlüssel abgeleiteten Folge. Historisch, nicht sicher. Nur A–Z, ohne Zahlen und Leerzeichen.',
+  playfair: 'Digraphen-Verschlüsselung mit einem 5×5-Buchstabenquadrat aus dem Schlüssel (J wird zu I). Historisch, nicht sicher. Doppelte Buchstaben und ein offenes Ende bekommen ein X, das beim Entschlüsseln stehen bleibt.',
+  columnar: 'Der Text wird zeilenweise in ein Raster geschrieben und spaltenweise in einer aus dem Schlüssel abgeleiteten Reihenfolge gelesen. Historisch, nicht sicher. Nur A–Z; beim Entschlüsseln kommt der Text genau zurück.',
 };
-const WIRE = /^\s*\[AGT:([A-Z]+)(:ONCE)?\]\s*([\s\S]+?)\s*$/;
-const wireOf = (m, body, once = false) => `[AGT:${ENGINE[m].tag}${once ? ':ONCE' : ''}] ${body}`;
+// Paket: [AGT:TAG] ID  body  bzw. [AGT:TAG:ONCE] ID  body. Die ID ist die Absender-ID (20 Zeichen).
+const WIRE = /^\s*\[AGT:([A-Z]+)(:ONCE)?\]\s*(?:([A-Z0-9]{5}(?:-[A-Z0-9]{5}){3})\s+)?([\s\S]+?)\s*$/;
+const wireOf = (m, body, once = false, from = null) => `[AGT:${ENGINE[m].tag}${once ? ':ONCE' : ''}] ${from ? from + ' ' : ''}${body}`;
 const PIN_RE = /^\d{4,8}$/;
+// 20 Zeichen, angezeigt als XXXXX-XXXXX-XXXXX-XXXXX; null wenn ungültig
+const normId = s => { const t = String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return t.length === 20 ? t.match(/.{5}/g).join('-') : null; };
 const sha = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', te(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
 let reveal = null;   // einmal geöffnete Nachricht – nur im Speicher, nie in der Historie
 const byTag = tag => Object.keys(ENGINE).find(k => ENGINE[k].tag === tag);
 
-// ---- State: eine Maschine aktiv, je Maschine ein Schlüssel und ein Verlauf ----
-let state;
-try { state = JSON.parse(localStorage.getItem(STORE)); } catch { state = null; }
-if (!state || typeof state !== 'object') state = {};
-state.active = state.active && ENGINE[state.active] ? state.active : null;
-state.keys = state.keys || {};
-state.msgs = Object.assign({ aes: [], enigma: [], vigenere: [] }, state.msgs || {});
-state.burned = state.burned || {};     // verbrannte Einmal-Pakete (Hash)
-state.attempts = state.attempts || {}; // Fehlversuche je Einmal-Paket
+// ---- State: deine Identität, Kontakte je Maschine (ID + gemeinsamer Schlüssel + Verlauf) ----
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch {} };
+let state = null;
+try { state = JSON.parse(localStorage.getItem(STORE)); } catch { state = null; }
+let migrated = false;
+if (!state || typeof state !== 'object') {
+  state = { me: null, active: null, partner: null, partners: [], burned: {}, attempts: {} };
+  // einmalige Übernahme aus v2 (ein Schlüssel und Verlauf je Maschine, ohne ID)
+  let old = null;
+  try { old = JSON.parse(localStorage.getItem(OLD)); } catch { old = null; }
+  if (old && typeof old === 'object') {
+    for (const m of Object.keys(ENGINE)) {
+      const key = (old.keys && old.keys[m]) || null, msgs = (old.msgs && old.msgs[m]) || [];
+      if (key || msgs.length) state.partners.push({ id: rid(), name: 'Standard', m, peer: null, key, msgs, verified: false });
+    }
+    state.burned = old.burned || {}; state.attempts = old.attempts || {};
+    migrated = true;
+  }
+}
+const oldMe = state.me && normId(state.me.id);
+state.me = oldMe ? { id: oldMe, nick: String(state.me.nick || '').slice(0, 24) } : { id: genKey(), nick: '' };
+state.partners = (Array.isArray(state.partners) ? state.partners : [])
+  .filter(p => p && ENGINE[p.m] && typeof p.id === 'string' && typeof p.name === 'string');
+for (const p of state.partners) {
+  p.msgs = Array.isArray(p.msgs) ? p.msgs : [];
+  p.key = typeof p.key === 'string' ? p.key : null;
+  p.peer = normId(p.peer);
+  p.verified = !!p.verified;
+}
+state.burned = state.burned || {}; state.attempts = state.attempts || {};
+state.active = state.active && ENGINE[state.active] ? state.active : null;
+const sp = state.partners.find(p => p.id === state.partner) || null;
+state.partner = sp ? sp.id : null;
+if (sp) state.active = sp.m;
+save();
+if (migrated) { try { localStorage.removeItem(OLD); } catch {} }
 
 // ---- UI helpers ----
 const logs = [];
@@ -366,12 +518,17 @@ async function copy(text, what) {
 const linkFor = wire => location.href.split('#')[0] + '#msg=' + encodeURIComponent(wire);
 const btn = (t, f, cls = 'btn ghost sm') => { const b = document.createElement('button'); b.className = cls; b.textContent = t; b.type = 'button'; b.onclick = f; return b; };
 function genKey() {
-  const alph = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const alph = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // ohne 0, 1, I, L, O
   const r = crypto.getRandomValues(new Uint32Array(20));
   let s = '';
   for (let i = 0; i < 20; i++) { s += alph[r[i] % alph.length]; if (i % 5 === 4 && i < 19) s += '-'; }
   return s;
 }
+const partnerById = id => state.partners.find(p => p.id === id) || null;
+const partnersOf = m => state.partners.filter(p => p.m === m);
+const curPartner = () => partnerById(state.partner);
+const msgCount = m => partnersOf(m).reduce((n, p) => n + p.msgs.length, 0);
+const shortId = id => id ? id.slice(0, 5) + '…' : 'ohne ID';
 
 // ---- Render ----
 function renderMachines() {
@@ -382,15 +539,54 @@ function renderMachines() {
       b.className = 'item' + (state.active === m ? ' on' : '');
       const d = document.createElement('span'); d.className = 'dot ' + m;
       const n = document.createElement('span'); n.className = 'n'; n.textContent = ENGINE[m].name;
-      const k = document.createElement('span'); k.className = 'c'; k.textContent = (state.keys[m] ? '● ' : '○ ') + state.msgs[m].length;
-      b.append(d, n, k);
+      const c = document.createElement('span'); c.className = 'c'; c.textContent = partnersOf(m).length + ' kontakt(e)';
+      b.append(d, n, c);
       b.onclick = () => selectMachine(m);
       box.append(b);
     }
   }
 }
+function renderSidePartners() {
+  const box = $('#partList'), m = state.active;
+  $('#partSec').hidden = !m;
+  box.replaceChildren();
+  if (!m) return;
+  for (const p of partnersOf(m)) {
+    const b = document.createElement('button'); b.type = 'button';
+    b.className = 'item' + (state.partner === p.id ? ' on' : '');
+    const d = document.createElement('span'); d.className = 'dot ' + (p.verified ? 'verified' : p.key ? m : '');
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = p.name;
+    const c = document.createElement('span'); c.className = 'c'; c.textContent = String(p.msgs.length);
+    b.append(d, n, c);
+    b.onclick = () => openPartner(p.id);
+    box.append(b);
+  }
+}
+function idCard() {
+  const card = document.createElement('div'); card.className = 'card idcard';
+  const h = document.createElement('h4');
+  const d = document.createElement('span'); d.className = 'dot verified';
+  const t = document.createElement('span'); t.textContent = 'deine identität';
+  const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = 'lokal';
+  h.append(d, t, chip);
+  const row = document.createElement('div'); row.className = 'row';
+  const nick = document.createElement('input');
+  nick.id = 'nickIn'; nick.maxLength = 24; nick.placeholder = 'nickname'; nick.value = state.me.nick;
+  nick.autocomplete = 'off'; nick.spellcheck = false;
+  row.append(nick, btn('nickname speichern', () => {
+    state.me.nick = nick.value.trim().slice(0, 24); save(); log('ok', 'nickname gespeichert'); renderAll();
+  }, 'btn ghost sm'));
+  const idv = document.createElement('div'); idv.className = 'idval'; idv.textContent = state.me.id;
+  const acts = document.createElement('div'); acts.className = 'acts';
+  acts.append(btn('ID kopieren', () => copy(state.me.id, 'ID'), 'btn ghost sm'), btn('neue ID erzeugen', newId, 'btn ghost sm danger'));
+  const p = document.createElement('p');
+  p.textContent = 'Deine ID ist deine Adresse. Gib sie anderen, damit sie dich als Kontakt eintragen. Jedes Paket trägt sie mit, damit der Empfänger dich erkennt. Der gemeinsame Schlüssel pro Kontakt bleibt geheim.';
+  card.append(h, row, idv, acts, p);
+  return card;
+}
 function renderPicker() {
   const box = $('#picker'); box.replaceChildren();
+  box.append(idCard());
   for (const m of Object.keys(ENGINE)) {
     const card = document.createElement('div'); card.className = 'card';
     const h = document.createElement('h4');
@@ -400,21 +596,48 @@ function renderPicker() {
     h.append(d, t, chip);
     const p = document.createElement('p'); p.textContent = DESC[m];
     const s = document.createElement('div'); s.className = 'meta2';
-    s.textContent = (state.keys[m] ? '● schlüssel gesetzt' : '○ kein schlüssel') + ' · ' + state.msgs[m].length + ' nachrichten';
+    s.textContent = `${partnersOf(m).length} kontakt(e) · ${msgCount(m)} nachrichten`;
     card.append(h, p, s, btn('maschine öffnen', () => selectMachine(m), 'btn primary'));
     box.append(card);
   }
 }
-function renderView() {
+function renderPartnerList() {
   const m = state.active;
+  const meline = $('#meline'); meline.replaceChildren();
+  if (!m) return;
+  const who = document.createElement('b'); who.textContent = state.me.nick || 'du';
+  meline.append('du: ', who, ' · ID ', state.me.id, ' ', btn('kopieren', () => copy(state.me.id, 'ID'), 'btn ghost sm'));
+  const box = $('#partnerList'); box.replaceChildren();
+  const list = partnersOf(m);
+  if (!list.length) {
+    box.append(Object.assign(document.createElement('div'), { className: 'empty', textContent:
+      `Noch keine kontakte für ${ENGINE[m].name}. Unten die ID des anderen eintragen und einen gemeinsamen Schlüssel festlegen.` }));
+  }
+  for (const p of list) {
+    const row = document.createElement('div'); row.className = 'prow';
+    const d = document.createElement('span'); d.className = 'dot ' + (p.verified ? 'verified' : p.key ? m : '');
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = p.name;
+    const c = document.createElement('span'); c.className = 'c' + (p.verified ? ' ok' : '');
+    c.textContent = (p.verified ? '✓ bestätigt' : p.key ? '● schlüssel · nicht bestätigt' : '○ kein schlüssel') + ' · ' + shortId(p.peer) + ' · ' + p.msgs.length;
+    row.append(d, n, c, btn('öffnen', () => openPartner(p.id), 'btn primary sm'));
+    box.append(row);
+  }
+}
+function renderView() {
+  const m = state.active, p = curPartner();
   $('#picker').hidden = !!m;
   $('#work').hidden = !m;
   $('#backBtn').hidden = !m;
-  $('#clearBtn').hidden = !m;
-  $('#title').textContent = m ? ENGINE[m].name : 'wähle eine maschine';
-  $('#stat').textContent = m ? `${state.msgs[m].length} nachrichten · ${m === 'aes' ? 'modern' : 'historisch'}` : '';
-  if (!m) return;
-  const hk = !!state.keys[m];
+  $('#backBtn').textContent = p ? '← alle kontakte' : '← maschinen';
+  $('#clearBtn').hidden = !p;
+  $('#delBtn').hidden = !p;
+  $('#pview').hidden = !m || !!p;
+  for (const id of ['#keybar', '#feed', '#oncebar', '#composer']) $(id).hidden = !p;
+  $('#title').textContent = !m ? 'wähle eine maschine' : p ? `${p.name} · ${ENGINE[m].name}` : ENGINE[m].name;
+  $('#stat').textContent = !m ? '' : p ? `${p.msgs.length} nachrichten${p.verified ? ' · ✓ bestätigt' : ''}` : `${partnersOf(m).length} kontakt(e) · ${msgCount(m)} nachrichten`;
+  $('#pinSend').disabled = !$('#onceChk').checked;
+  if (!p) return;
+  const hk = !!p.key;
   $('#keyHint').textContent = hk
     ? '● schlüssel gesetzt · nur in diesem Browser gespeichert'
     : '○ kein schlüssel – senden und entschlüsseln gesperrt';
@@ -422,24 +645,30 @@ function renderView() {
   $('#msg').disabled = !hk;
   $('#sendBtn').disabled = !hk;
   $('#msg').placeholder = hk ? 'Klartext eingeben…' : 'erst schlüssel setzen';
-  $('#keyIn').placeholder = hk ? 'neuer schlüssel (ersetzt den alten)' : 'passphrase für ' + ENGINE[m].name;
-  $('#pinSend').disabled = !$('#onceChk').checked;
+  $('#keyIn').placeholder = hk ? 'neuer schlüssel (ersetzt den alten)' : 'gemeinsamer schlüssel mit ' + p.name;
 }
 function renderFeed() {
   const feed = $('#feed'); feed.replaceChildren();
-  const m = state.active; if (!m) return;
-  const msgs = state.msgs[m];
-  if (!msgs.length) {
+  const p = curPartner(); if (!p) return;
+  const m = p.m;
+  const hasReveal = reveal && reveal.pid === p.id;
+  if (!p.msgs.length && !hasReveal) {
     feed.append(Object.assign(document.createElement('div'), { className: 'empty', textContent:
-      state.keys[m]
-        ? `${ENGINE[m].name} bereit. Schreib unten eine Nachricht oder füge ein [AGT:…]-Paket ein.`
-        : `${ENGINE[m].name} ohne Schlüssel. Setze oben einen Schlüssel, dann geht es los.` }));
+      p.key
+        ? `${p.name} · ${ENGINE[m].name} bereit. Schreib unten eine Nachricht oder füge ein Paket ein.`
+        : `${p.name} hat noch keinen gemeinsamen Schlüssel. Setze oben einen, dann geht es los.` }));
   }
-  for (const x of msgs) {
+  const verifiedTag = v => {
+    const s = document.createElement('span'); s.className = v ? 'ok' : 'wn';
+    s.textContent = v ? ' · ✓ ID bestätigt' : ' · ID nicht bestätigt';
+    return s;
+  };
+  for (const x of p.msgs) {
     const el = document.createElement('div'); el.className = 'msg ' + x.dir;
     const meta = document.createElement('div'); meta.className = 'meta';
     const who = document.createElement('b'); who.textContent = x.dir === 'out' ? 'OUT' : 'IN';
     meta.append('[' + new Date(x.t).toTimeString().slice(0, 8) + '] ', who, ` · ${ENGINE[m].name} · ${x.dir === 'out' ? 'verschlüsselt' : 'entschlüsselt'}`);
+    if (x.dir === 'in') meta.append(verifiedTag(!!x.viaId));
     const txt = document.createElement('div'); txt.className = 'txt'; txt.textContent = x.text;
     const wire = document.createElement('pre'); wire.className = 'wire'; wire.textContent = x.wire;
     const acts = document.createElement('div'); acts.className = 'acts';
@@ -447,109 +676,132 @@ function renderFeed() {
     el.append(meta, txt, wire, acts);
     feed.append(el);
   }
-  if (reveal && reveal.machine === m) {
+  if (hasReveal) {
     const el = document.createElement('div'); el.className = 'msg in once';
     const meta = document.createElement('div'); meta.className = 'meta';
     const who = document.createElement('b'); who.textContent = 'EINMAL';
-    meta.append(who, ` · ${ENGINE[m].name} · nur einmal sichtbar`);
+    meta.append(who, ` · ${ENGINE[m].name} · nur einmal sichtbar`, verifiedTag(!!reveal.viaId));
     const txt = document.createElement('div'); txt.className = 'txt'; txt.textContent = reveal.text;
     el.append(meta, txt, btn('schließen & löschen', () => { reveal = null; renderAll(); }, 'btn primary sm'));
     feed.prepend(el);
   }
   feed.scrollTop = feed.scrollHeight;
 }
-function renderAll() { renderMachines(); renderPicker(); renderView(); renderFeed(); }
+function renderAll() { renderMachines(); renderSidePartners(); renderPicker(); renderPartnerList(); renderView(); renderFeed(); }
 
 // ---- Actions ----
 function selectMachine(m) {
-  if (reveal && reveal.machine !== m) reveal = null;
-  state.active = m; save(); renderAll();
-  if (!state.keys[m]) { toast('Erst einen Schlüssel für ' + ENGINE[m].name + ' setzen'); $('#keyIn').focus(); }
+  state.active = m; state.partner = null; reveal = null; save(); renderAll();
+}
+function openPartner(pid) {
+  const p = partnerById(pid); if (!p) return;
+  if (reveal && reveal.pid !== pid) reveal = null;
+  state.active = p.m; state.partner = pid; save(); renderAll();
+  if (!p.key) { toast(`Gemeinsamen schlüssel mit ${p.name} setzen`); $('#keyIn').focus(); }
+}
+function goBack() {
+  if (state.partner) state.partner = null; else state.active = null;
+  reveal = null; save(); renderAll();
+}
+function newId() {
+  if (!confirm('Neue ID erzeugen? Deine Kontakte kennen dich dann nur noch unter der neuen ID.')) return;
+  state.me.id = genKey(); save(); log('warn', 'neue identität erzeugt'); renderAll();
+}
+function addPartner() {
+  const m = state.active; if (!m) return;
+  const name = $('#pName').value.trim(), peer = normId($('#pPeer').value), key = $('#pKey').value;
+  if (!name) { toast('Nickname für den Kontakt eingeben'); return; }
+  if (!peer) { toast('ID: 20 Zeichen, z. B. ABCDE-FGHIJ-KLMNO-PQRST'); return; }
+  if (peer === state.me.id) { toast('Das ist deine eigene ID'); return; }
+  if (partnersOf(m).some(p => p.peer === peer)) { toast('Diese ID ist bei dieser Maschine schon ein Kontakt'); return; }
+  if (partnersOf(m).some(p => p.name.toLowerCase() === name.toLowerCase())) { toast('Nickname bei dieser Maschine schon vergeben'); return; }
+  if (key.length < 6) { toast('Gemeinsamer schlüssel: mindestens 6 Zeichen'); return; }
+  const p = { id: rid(), name, m, peer, key, msgs: [], verified: false };
+  state.partners.push(p);
+  $('#pName').value = ''; $('#pPeer').value = ''; $('#pKey').value = ''; $('#pKey').type = 'password';
+  save(); log('ok', `kontakt angelegt · ${ENGINE[m].name} · ${name} · ${shortId(peer)}`);
+  openPartner(p.id);
 }
 function setKey() {
-  const m = state.active; if (!m) return;
+  const p = curPartner(); if (!p) return;
   const v = $('#keyIn').value;
   if (v.length < 6) { toast('Schlüssel: mindestens 6 Zeichen'); return; }
-  state.keys[m] = v; save();
+  p.key = v; p.verified = false; save();
   $('#keyIn').value = ''; $('#keyIn').type = 'password';
-  log('ok', `schlüssel gesetzt · ${ENGINE[m].name}`);
+  log('ok', `schlüssel gesetzt · ${p.name} · ${ENGINE[p.m].name}`);
   renderAll();
 }
 function forgetKey() {
-  const m = state.active; if (!m || !state.keys[m]) return;
-  if (!confirm(`Schlüssel für ${ENGINE[m].name} von diesem Gerät entfernen?`)) return;
-  delete state.keys[m]; save(); log('warn', `schlüssel entfernt · ${ENGINE[m].name}`); renderAll();
+  const p = curPartner(); if (!p || !p.key) return;
+  if (!confirm(`Schlüssel mit ${p.name} von diesem Gerät entfernen? Der Verlauf bleibt.`)) return;
+  p.key = null; p.verified = false; save(); log('warn', `schlüssel entfernt · ${p.name}`); renderAll();
 }
 function clearHistory() {
-  const m = state.active; if (!m) return;
-  if (!confirm(`Verlauf von ${ENGINE[m].name} auf diesem Gerät löschen?`)) return;
-  state.msgs[m] = []; save(); log('warn', `verlauf gelöscht · ${ENGINE[m].name}`); renderAll();
+  const p = curPartner(); if (!p) return;
+  if (!confirm(`Verlauf mit ${p.name} auf diesem Gerät löschen?`)) return;
+  p.msgs = []; save(); log('warn', `verlauf gelöscht · ${p.name}`); renderAll();
+}
+function removePartner() {
+  const p = curPartner(); if (!p) return;
+  if (!confirm(`Kontakt „${p.name}“ mit Schlüssel und Verlauf von diesem Gerät löschen?`)) return;
+  state.partners = state.partners.filter(x => x !== p);
+  state.partner = null; reveal = null; save(); log('warn', `kontakt gelöscht · ${p.name}`); renderAll();
 }
 async function send() {
-  const m = state.active; if (!m) return;
-  const key = state.keys[m];
-  if (!key) { toast('Erst Schlüssel setzen'); return; }
+  const p = curPartner(); if (!p) return;
+  if (!p.key) { toast('Erst gemeinsamen Schlüssel setzen'); return; }
   const ta = $('#msg'); const text = ta.value.trim(); if (!text) return;
-  const once = $('#onceChk').checked;
-  let effKey = key;
+  const m = p.m, once = $('#onceChk').checked;
+  let effKey = p.key;
   if (once) {
     const pin = $('#pinSend').value.trim();
     if (!PIN_RE.test(pin)) { toast('PIN: 4–8 Ziffern eingeben'); return; }
-    effKey = key + '|pin:' + pin;   // PIN ist Teil des Schlüssels – ohne sie kein Klartext
+    effKey = p.key + '|pin:' + pin;   // PIN ist Teil des Schlüssels – ohne sie kein Klartext
   }
   $('#sendBtn').disabled = true;
   try {
     const body = await ENGINE[m].enc(text, effKey);
-    const wire = wireOf(m, body, once);
+    const wire = wireOf(m, body, once, state.me.id);   // Paket trägt deine ID mit
     // Einmal-Nachrichten: Klartext wird auch beim Absender nicht gespeichert
-    state.msgs[m].push({ id: rid(), dir: 'out', once, text: once ? '(einmalnachricht – Klartext nicht gespeichert)' : text, wire, t: Date.now() });
+    p.msgs.push({ id: rid(), dir: 'out', once, text: once ? '(einmalnachricht – Klartext nicht gespeichert)' : text, wire, t: Date.now() });
     ta.value = ''; ta.style.height = '';
     if (once) $('#pinSend').value = '';
     save(); renderAll();
-    log('ok', `cipher.encrypt(machine=${m}${once ? ', einmal, pin' : ''}, key=••••••) → ${body.length} zeichen`);
+    log('ok', `cipher.encrypt(machine=${m}${once ? ', einmal, pin' : ''}, absender=${shortId(state.me.id)}) → ${body.length} zeichen`);
   } catch (e) { log('err', e.message); toast(e.message); }
-  finally { $('#sendBtn').disabled = !state.keys[state.active]; }
+  finally { renderView(); }
 }
 async function receive(raw) {
   const mm = WIRE.exec(raw || '');
   if (!mm) { log('err', 'kein gültiges [AGT:…]-Paket'); toast('Kein gültiges Paket'); return; }
   const mid = byTag(mm[1]);
   if (!mid) { log('err', `unbekannte Maschine ${mm[1]}`); toast('Unbekannte Maschine'); return; }
-  const once = !!mm[2];
-  const body = mm[3];
-  const wire = wireOf(mid, body, once);
+  const once = !!mm[2], from = mm[3] || null, body = mm[4];
+  const wire = wireOf(mid, body, once, from);
   const id = await sha(wire);
   if (state.burned[id]) { log('warn', 'einmalnachricht bereits verbrannt – wird nicht geöffnet'); toast('Bereits gelesen – verbrannt'); return; }
-  if (!state.keys[mid]) {
-    state.active = mid; reveal = null; save(); renderAll();
-    log('warn', `paket für ${ENGINE[mid].name} – erst Schlüssel setzen`);
-    toast('Erst Schlüssel für ' + ENGINE[mid].name + ' setzen');
-    $('#keyIn').focus();
+  const all = partnersOf(mid).filter(p => p.key);
+  if (!all.length) {
+    state.active = mid; state.partner = null; reveal = null; save(); renderAll();
+    log('warn', `paket für ${ENGINE[mid].name} – noch kein kontakt mit schlüssel`);
+    toast('Erst einen Kontakt mit Schlüssel anlegen');
     return;
   }
-  let effKey = state.keys[mid];
   const pin = $('#pinRecv').value.trim();
-  if (once) {
-    if (!PIN_RE.test(pin)) { toast('Einmalnachricht: PIN eingeben (4–8 Ziffern)'); return; }
-    effKey += '|pin:' + pin;
+  if (once && !PIN_RE.test(pin)) { toast('Einmalnachricht: PIN eingeben (4–8 Ziffern)'); return; }
+  const suffix = once ? '|pin:' + pin : '';
+  // Zuerst der Kontakt mit der Absender-ID aus dem Paket, dann alle übrigen (dann ohne Bestätigung)
+  const direct = from ? all.filter(p => p.peer === from) : [];
+  const rest = all.filter(p => !direct.includes(p));
+  log('info', `cipher.decrypt(machine=${mid}${once ? ', einmal' : ''}, absender=${from ? shortId(from) : 'ohne id'}) · prüfe ${all.length} kontakt(e)${once ? ' + pin' : ''}`);
+  let hit = null, text = '', viaId = false;
+  for (const p of direct) {
+    try { text = await ENGINE[mid].dec(body, p.key + suffix); hit = p; viaId = true; break; } catch { /* nächster Kontakt */ }
   }
-  log('info', `cipher.decrypt(machine=${mid}${once ? ', einmal' : ''}) · prüfe schlüssel${once ? ' und pin' : ''}`);
-  try {
-    const text = await ENGINE[mid].dec(body, effKey);
-    state.active = mid; $('#inWire').value = ''; $('#pinRecv').value = '';
-    if (once) {
-      state.burned[id] = true;          // beim ersten Öffnen verbrannt
-      delete state.attempts[id];
-      reveal = { machine: mid, text };  // nur im Speicher, nicht in der Historie
-      log('ok', `einmal entschlüsselt · ${ENGINE[mid].name} · paket verbrannt`);
-      toast('Einmalnachricht geöffnet – danach gelöscht');
-    } else {
-      state.msgs[mid].push({ id: rid(), dir: 'in', text, wire, t: Date.now() });
-      log('ok', `decrypt ✓ · ${ENGINE[mid].name} · schlüssel passt`);
-      toast('Entschlüsselt');
-    }
-    save(); renderAll();
-  } catch {
+  if (!hit) for (const p of rest) {
+    try { text = await ENGINE[mid].dec(body, p.key + suffix); hit = p; break; } catch { /* nächster Kontakt */ }
+  }
+  if (!hit) {
     state.active = mid;
     if (once) {
       const n = (state.attempts[id] || 0) + 1;
@@ -563,26 +815,48 @@ async function receive(raw) {
         toast(`Falsche PIN oder Schlüssel (${n}/3)`);
       }
     } else {
-      log('warn', `${ENGINE[mid].name}: schlüssel passt nicht – paket bleibt verschlossen`);
-      toast('Schlüssel passt nicht');
+      log('warn', `${ENGINE[mid].name}: kein kontakt passt – paket bleibt verschlossen`);
+      toast('Kein Kontakt passt');
     }
     save(); renderAll();
+    return;
   }
+  $('#inWire').value = ''; $('#pinRecv').value = '';
+  if (viaId) hit.verified = true;
+  state.active = mid; state.partner = hit.id;
+  const tag = viaId ? 'ID bestätigt' : 'ID nicht bestätigt';
+  if (once) {
+    state.burned[id] = true; delete state.attempts[id];
+    reveal = { pid: hit.id, text, viaId };   // nur im Speicher, nicht in der Historie
+    log('ok', `einmal entschlüsselt · ${hit.name} · ${tag} · paket verbrannt`);
+    toast('Einmalnachricht geöffnet – danach gelöscht');
+  } else {
+    hit.msgs.push({ id: rid(), dir: 'in', text, wire, t: Date.now(), viaId });
+    log(viaId ? 'ok' : 'warn', `decrypt ✓ · ${hit.name} · ${ENGINE[mid].name} · ${tag}`);
+    toast(viaId ? `✓ ${hit.name} – bestätigt` : 'Entschlüsselt – ID nicht bestätigt');
+  }
+  save(); renderAll();
 }
 
 // ---- Events ----
-$('#backBtn').onclick = () => { state.active = null; reveal = null; save(); renderAll(); };
+$('#backBtn').onclick = goBack;
 $('#onceChk').onchange = renderView;
 $('#keySet').onclick = setKey;
 $('#keyIn').addEventListener('keydown', e => { if (e.key === 'Enter') setKey(); });
-$('#keyGen').onclick = () => { $('#keyIn').value = genKey(); $('#keyIn').type = 'text'; toast('Schlüssel generiert – notieren, dann „setzen“'); };
+$('#keyGen').onclick = () => { $('#keyIn').value = genKey(); $('#keyIn').type = 'text'; toast('Schlüssel generiert – dem Kontakt mitteilen, dann „setzen“'); };
 $('#keyForget').onclick = forgetKey;
 $('#clearBtn').onclick = clearHistory;
+$('#delBtn').onclick = removePartner;
+$('#pAdd').onclick = addPartner;
+$('#pPeer').addEventListener('keydown', e => { if (e.key === 'Enter') addPartner(); });
+$('#pKey').addEventListener('keydown', e => { if (e.key === 'Enter') addPartner(); });
+$('#pGen').onclick = () => { $('#pKey').value = genKey(); $('#pKey').type = 'text'; toast('Schlüssel generiert – dem Kontakt mitteilen'); };
 $('#composer').onsubmit = e => { e.preventDefault(); send(); };
 $('#msg').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
 $('#msg').addEventListener('input', e => { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 160) + 'px'; });
 $('#recvBtn').onclick = () => receive($('#inWire').value);
 $('#inWire').addEventListener('keydown', e => { if (e.key === 'Enter') receive($('#inWire').value); });
+$('#onceChk').addEventListener('change', renderView);
 
 // ---- Session clock ----
 const t0 = Date.now();
@@ -593,7 +867,7 @@ setInterval(() => {
 
 // ---- Boot ----
 renderAll(); renderLog();
-log('info', 'boot · 3 maschinen geladen · webcrypto ' + (crypto.subtle ? 'ok' : 'FEHLT (https nötig)'));
+log('info', `boot · ${Object.keys(ENGINE).length} maschinen · ${state.partners.length} kontakt(e) · webcrypto ` + (crypto.subtle ? 'ok' : 'FEHLT (https nötig)'));
 const hm = location.hash.match(/^#msg=(.+)$/);
 if (hm) {
   const raw = decodeURIComponent(hm[1]);
