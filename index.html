@@ -239,6 +239,7 @@ const OLD = 'cipher-agent.v2';
 // Andere Apps auf derselben Adresse bleiben unberührt.
 const DMS_KEY = 'cipher-agent.dms';          // { on, lastOk }: Zeitpunkt des letzten OK in Millisekunden
 const DAY_MS = 24 * 60 * 60 * 1000;
+const DMS_PIN_RE = /^\d{6,8}$/;   // OK-PIN: 6–8 Ziffern, damit ein Offline-Raten nicht schnell geht
 let dead = false, dmsTimer = null;           // dead: nach dem Löschen wird nichts mehr geschrieben
 function dmsRead() { try { return JSON.parse(localStorage.getItem(DMS_KEY)); } catch { return null; } }
 function dmsWrite(v) { if (dead) return; try { localStorage.setItem(DMS_KEY, JSON.stringify(v)); } catch {} }
@@ -669,23 +670,51 @@ function idCard() {
   card.append(h, row, idv, acts, p);
   return card;
 }
-// ---- Selbstzerstörung: OK-Knopf alle 24 h ----
-function dmsOk() {
-  dmsWrite({ on: true, lastOk: Date.now() });
-  log('ok', 'selbstzerstörung · OK gedrückt, nächste frist 24 h');
+// ---- Selbstzerstörung: OK-Knopf alle 24 h, mit PIN ----
+// Die PIN wird nie im Klartext gespeichert, nur als PBKDF2-Hash mit Salz.
+async function pinHashOf(pin, salt) {
+  const base = await crypto.subtle.importKey('raw', te(pin), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 250000, hash: 'SHA-256' }, base, 256);
+  return b64u(new Uint8Array(bits));
+}
+async function pinOk(pin, d) {   // nur aufrufen, wenn schon eine PIN gesetzt ist
+  return (await pinHashOf(pin, unb64u(d.pinSalt))) === d.pinHash;
+}
+async function dmsOk() {
+  const d = dmsRead() || { on: true, lastOk: Date.now() };
+  const pin = $('#dmsPin').value.trim();
+  if (!DMS_PIN_RE.test(pin)) { toast('PIN eingeben: 6–8 Ziffern'); return; }
+  let pinSalt = d.pinSalt, pinHash = d.pinHash;
+  if (pinHash) {
+    if (!(await pinOk(pin, d))) { log('warn', 'selbstzerstörung · falsche PIN beim OK'); toast('Falsche PIN – kein OK gespeichert'); return; }
+  } else {
+    // erste Einrichtung: die PIN, die jetzt eingegeben wird, gilt ab jetzt
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    pinSalt = b64u(salt);
+    pinHash = await pinHashOf(pin, salt);
+  }
+  dmsWrite({ ...d, on: true, lastOk: Date.now(), pinSalt, pinHash });
+  $('#dmsPin').value = '';
+  log('ok', 'selbstzerstörung · OK mit PIN gedrückt, nächste frist 24 h');
   toast('OK gespeichert – nächste Frist in 24 h');
   renderAll();
 }
-function dmsToggle() {
+async function dmsToggle() {
   const d = dmsRead() || { on: true, lastOk: Date.now() };
   if (d.on) {
+    // Ausschalten nur mit PIN, sonst ließe sich die Selbstzerstörung einfach abschalten
+    if (d.pinHash) {
+      const pin = $('#dmsPin').value.trim();
+      if (!DMS_PIN_RE.test(pin) || !(await pinOk(pin, d))) { toast('Zum Ausschalten die richtige PIN eingeben'); return; }
+    }
     if (!confirm('Selbstzerstörung ausschalten? Dann löscht die App nichts mehr automatisch.')) return;
-    dmsWrite({ on: false, lastOk: d.lastOk });
+    dmsWrite({ ...d, on: false });
     log('warn', 'selbstzerstörung · ausgeschaltet');
   } else {
-    dmsWrite({ on: true, lastOk: Date.now() });
+    dmsWrite({ ...d, on: true, lastOk: Date.now() });
     log('ok', 'selbstzerstörung · eingeschaltet, frist 24 h ab jetzt');
   }
+  $('#dmsPin').value = '';
   renderAll();
 }
 function dmsCheck() {
@@ -697,6 +726,10 @@ function updateDms() {
   const el = document.getElementById('dmsLine');
   if (!el || dead) return;
   const d = dmsRead();
+  const ph = document.getElementById('dmsPinHint');
+  if (ph) ph.textContent = d && d.pinHash
+    ? 'PIN gesetzt · nötig zum OK und zum Ausschalten. Der NOTFALL-Knopf braucht keine PIN.'
+    : 'Noch keine PIN. Die erste PIN, die du mit OK eingibst, wird fest gesetzt (6–8 Ziffern).';
   if (!d || !d.on) { el.textContent = 'ausgeschaltet – die App löscht nichts automatisch.'; el.className = 'dmsline wn'; return; }
   const due = d.lastOk + DAY_MS, left = due - Date.now(), mins = Math.max(0, Math.floor(left / 60000));
   el.textContent = `letztes OK: ${new Date(d.lastOk).toLocaleString('de-DE')} · nächstes OK bis ${new Date(due).toLocaleString('de-DE')} (noch ${Math.floor(mins / 60)} h ${mins % 60} min)`;
@@ -711,10 +744,15 @@ function dmsCard() {
   h.append(d, t, chip);
   const line = document.createElement('div'); line.id = 'dmsLine'; line.className = 'dmsline';
   const p = document.createElement('p');
-  p.textContent = 'Drück mindestens einmal in 24 Stunden OK. Passiert das nicht, löscht die App alles auf diesem Gerät – spätestens, wenn sie das nächste Mal geöffnet wird. Der NOTFALL-Knopf oben rechts löscht sofort.';
-  const acts = document.createElement('div'); acts.className = 'acts';
-  acts.append(btn('OK – ich bin da', dmsOk, 'btn primary sm'), btn('ausschalten / einschalten', dmsToggle, 'btn ghost sm'));
-  card.append(h, line, p, acts);
+  p.textContent = 'Drück mindestens einmal in 24 Stunden OK – mit deiner PIN. Passiert das nicht, löscht die App alles auf diesem Gerät, spätestens beim nächsten Öffnen. Der NOTFALL-Knopf oben rechts löscht sofort.';
+  const row = document.createElement('div'); row.className = 'row';
+  const pin = document.createElement('input');
+  pin.id = 'dmsPin'; pin.className = 'pin'; pin.type = 'password'; pin.inputMode = 'numeric'; pin.maxLength = 8;
+  pin.placeholder = 'PIN 6–8 Ziffern'; pin.autocomplete = 'off';
+  pin.addEventListener('keydown', e => { if (e.key === 'Enter') dmsOk(); });
+  row.append(pin, btn('OK – ich bin da', dmsOk, 'btn primary sm'), btn('ausschalten / einschalten', dmsToggle, 'btn ghost sm'));
+  const ph = document.createElement('div'); ph.id = 'dmsPinHint'; ph.className = 'hint';
+  card.append(h, line, p, row, ph);
   return card;
 }
 function renderPicker() {
