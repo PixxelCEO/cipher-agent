@@ -182,13 +182,13 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
             <div class="xcode" id="xcode"></div>
             <button class="btn ghost" id="xCopy" type="button">kopieren</button>
           </div>
-          <div class="sec" style="margin-top:14px">// code vom kontakt einfügen · beide tauschen einmal</div>
+          <div class="sec" style="margin-top:14px">// code vom kontakt einfügen · einmal tauschen gilt für alle maschinen</div>
           <div class="row" style="margin-top:6px">
             <input id="pName" maxlength="24" placeholder="name (optional)" autocomplete="off" spellcheck="false">
             <input id="xIn" placeholder="[AGT:KEY] XXXXX-XXXXX-XXXXX-XXXXX <nick> …" autocomplete="off" spellcheck="false">
             <button class="btn primary" id="xAdd" type="button">tauschen</button>
           </div>
-          <p class="hint">Der Austausch-Code enthält deine ID und deinen öffentlichen Schlüssel. Beides darf offen verschickt werden. Den gemeinsamen Schlüssel berechnet jede Seite selbst; er steht in keinem Code.</p>
+          <p class="hint">Der Austausch-Code enthält deine ID und deinen öffentlichen Schlüssel. Beides darf offen verschickt werden. Den gemeinsamen Schlüssel berechnet jede Seite selbst; er steht in keinem Code. Ein Tausch richtet alle fünf Maschinen ein.</p>
         </div>
       </section>
       <div class="keybar" id="keybar">
@@ -783,7 +783,7 @@ function renderPartnerList() {
   const list = partnersOf(m);
   if (!list.length) {
     box.append(Object.assign(document.createElement('div'), { className: 'empty', textContent:
-      `Noch keine kontakte für ${ENGINE[m].name}. Tauscht je einmal den Code – dann richtet sich die Maschine von selbst ein.` }));
+      `Noch keine kontakte. Tauscht einmal den Code – er gilt dann für alle Maschinen.` }));
   }
   for (const p of list) {
     const row = document.createElement('div'); row.className = 'prow';
@@ -884,32 +884,36 @@ function newId() {
   ensureIdentity().then(renderAll);
 }
 // Schlüsseltausch: fremden Code einfügen, daraus entsteht der Schlüssel dieser Maschine
+// Ein Tausch gilt für alle Maschinen: pro Maschine wird aus demselben gemeinsamen Geheimnis ein eigener Schlüssel abgeleitet
 async function exchange() {
-  const m = state.active;
-  if (!m) { toast('Erst eine Maschine wählen, dann den Code einfügen'); return; }
   try { await ensureIdentity(); } catch (e) { log('err', 'schlüsselpaar: ' + e.message); toast('Schlüssel konnten nicht erzeugt werden'); return; }
   if (!state.me.jwk || !state.me.pub) { toast('Schlüssel fehlen – Seite neu laden'); return; }
   const mm = KEY_RE.exec($('#xIn').value || '');
   if (!mm) { toast('Austausch-Code ungültig – er beginnt mit [AGT:KEY]'); return; }
   const peer = mm[1], peerNick = mm[2] || '', pub = mm[3];
   if (peer === state.me.id) { toast('Das ist dein eigener Code'); return; }
-  const ex = partnersOf(m).find(p => p.peer === peer) || null;
   const name = nickOk($('#pName').value) || nickOk(peerNick) || shortId(peer);
-  if (!ex && partnersOf(m).some(p => p.name.toLowerCase() === name.toLowerCase())) {
-    toast('Name bei dieser Maschine schon vergeben – anderen Namen eingeben'); return;
-  }
+  // Namenskonflikt in irgendeiner Maschine: dann lieber nichts speichern als halbe Kontakte
+  const clash = Object.keys(ENGINE).find(m => partnersOf(m).some(p => p.peer !== peer && p.name.toLowerCase() === name.toLowerCase()));
+  if (clash) { toast(`Name „${name}“ ist bei ${ENGINE[clash].name} schon vergeben – anderen Namen eingeben`); return; }
   try {
     const shared = await sharedBits(pub);
-    const key = await machineKeyFrom(shared, m);
     const safety = await safetyCode(shared, peer);
-    let p = ex;
-    if (ex) { ex.key = key; ex.pub = pub; ex.safety = safety; ex.verified = false; }
-    else { p = { id: rid(), name, m, peer, key, pub, safety, msgs: [], verified: false }; state.partners.push(p); }
+    const touched = [];
+    for (const m of Object.keys(ENGINE)) {
+      const key = await machineKeyFrom(shared, m);
+      const ex = partnersOf(m).find(p => p.peer === peer) || null;
+      if (ex) { ex.key = key; ex.pub = pub; ex.safety = safety; ex.verified = false; touched.push(ex); }
+      else { const p = { id: rid(), name, m, peer, key, pub, safety, msgs: [], verified: false }; state.partners.push(p); touched.push(p); }
+    }
     $('#xIn').value = ''; $('#pName').value = '';
     save();
-    log('ok', `schlüsseltausch · ${ENGINE[m].name} · ${p.name} · ${shortId(peer)} · sicherheitscode ${safety}`);
-    toast(ex ? 'Schlüssel aktualisiert' : `Getauscht mit ${p.name}`);
-    openPartner(p.id);
+    const shownName = touched[0].name;
+    log('ok', `schlüsseltausch · alle ${touched.length} maschinen · ${shownName} · ${shortId(peer)} · sicherheitscode ${safety}`);
+    toast(`Getauscht mit ${shownName} – gilt für alle Maschinen`);
+    // Kontakt dort öffnen, wo man gerade ist, sonst in der ersten Maschine
+    const here = touched.find(p => p.m === state.active) || touched[0];
+    openPartner(here.id);
   } catch (e) { log('err', 'schlüsseltausch fehlgeschlagen: ' + e.message); toast('Austausch fehlgeschlagen – Code prüfen'); }
 }
 function forgetKey() {
