@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0c0f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cipher Agent">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>CIPHER//AGENT</title>
+<style>
+:root{
+  --bg:#0a0c0f;--panel:#0f1318;--panel2:#141a21;--line:#1e2730;
+  --txt:#c9d1d9;--dim:#5d6a78;--ok:#3dd68c;--in:#58a6ff;--warn:#f0b429;--err:#ff5c5c;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--txt);font:13px/1.55 var(--mono);-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:repeating-linear-gradient(0deg,rgba(255,255,255,.012) 0 1px,transparent 1px 3px)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.app{position:relative;z-index:1;display:grid;grid-template-columns:240px 1fr 290px;height:100vh;height:100dvh}
+aside,main{min-height:0;overflow:hidden}
+.side,.log{background:var(--panel);display:flex;flex-direction:column;padding:14px;gap:10px;min-height:0;overflow:auto}
+.side{border-right:1px solid var(--line)}
+.log{border-left:1px solid var(--line)}
+.list{display:flex;flex-direction:column;gap:4px}
+.brand{font-weight:700;letter-spacing:.08em;font-size:14px}
+.brand span{color:var(--ok)}
+.brand small{display:block;color:var(--dim);font-weight:400;letter-spacing:0;font-size:11px}
+.sec{color:var(--dim);font-size:11px;letter-spacing:.12em;text-transform:uppercase;margin-top:8px}
+.item{display:flex;align-items:center;gap:8px;padding:7px 8px;border:1px solid transparent;border-radius:6px;background:none;text-align:left;width:100%}
+.item:hover{background:var(--panel2)}
+.item.on{border-color:var(--line);background:var(--panel2);box-shadow:inset 2px 0 0 var(--ok)}
+.item .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .c{color:var(--dim);font-size:11px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--dim);flex:none;display:inline-block}
+.dot.aes{background:var(--ok)}.dot.enigma{background:var(--warn)}.dot.vigenere{background:var(--in)}
+.mach{border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:var(--panel2);font-size:12px}
+.mach b{display:flex;align-items:center;gap:7px;font-weight:600}
+.mach p{margin:3px 0 0 14px;color:var(--dim);font-size:11px}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:7px 11px;font-size:12px;letter-spacing:.03em;white-space:nowrap}
+.btn:hover{border-color:#334150}
+.btn.primary{background:rgba(61,214,140,.12);border-color:rgba(61,214,140,.5);color:var(--ok)}
+.btn.ghost{background:none}
+.btn.danger{color:var(--err)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.wide{width:100%}
+.btn.sm{padding:3px 8px;font-size:11px}
+.foot{margin-top:auto;color:var(--dim);font-size:11px;line-height:1.6}
+.ok{color:var(--ok)}
+.pulse{animation:pulse 1.6s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.main{display:flex;flex-direction:column;min-width:0}
+.mobbar{display:none}
+.top{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
+.top .title{font-weight:700;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip{border:1px solid var(--line);border-radius:999px;padding:1px 9px;font-size:11px;color:var(--dim);white-space:nowrap}
+.chip.aes{color:var(--ok);border-color:rgba(61,214,140,.4)}
+.chip.enigma{color:var(--warn);border-color:rgba(240,180,41,.4)}
+.chip.vigenere{color:var(--in);border-color:rgba(88,166,255,.4)}
+.stat{font-size:11px;color:var(--dim);white-space:nowrap}
+.feed{flex:1;overflow:auto;padding:16px 18px;display:flex;flex-direction:column;gap:14px;min-height:0}
+.msg{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:10px 12px;max-width:760px;width:fit-content;max-width:min(760px,100%)}
+.msg.out{align-self:flex-end;border-color:rgba(61,214,140,.3)}
+.msg.in{align-self:flex-start;border-color:rgba(88,166,255,.3)}
+.meta{color:var(--dim);font-size:11px;margin-bottom:4px}
+.meta b{color:var(--ok)}
+.msg.in .meta b{color:var(--in)}
+.txt{white-space:pre-wrap;word-break:break-word}
+.wire{margin:8px 0 0;padding:7px 9px;background:#070a0d;border:1px dashed var(--line);border-radius:6px;color:#7d8a99;font-size:11px;white-space:pre-wrap;word-break:break-all;max-height:96px;overflow:auto}
+.acts{display:flex;gap:6px;margin-top:6px}
+.empty{color:var(--dim);margin:auto;text-align:center;max-width:460px;line-height:1.9}
+.empty code{color:var(--ok)}
+.recv{border-top:1px solid var(--line);padding:10px 18px;background:var(--panel)}
+.row{display:flex;gap:8px;align-items:center}
+input,select,textarea{background:#07090c;border:1px solid var(--line);border-radius:6px;padding:8px 10px;outline:none;min-width:0}
+input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
+.recv input{flex:1}
+.composer{display:flex;gap:10px;align-items:flex-end;padding:12px 18px 16px;border-top:1px solid var(--line);background:var(--panel)}
+.prompt{color:var(--ok);padding-bottom:9px;font-weight:700}
+.composer textarea{flex:1;resize:none;max-height:160px;min-height:40px}
+.hint{color:var(--dim);font-size:11px;margin:4px 0 0}
+.entry{font-size:11px;border-left:2px solid var(--line);padding:3px 0 3px 8px;color:var(--dim);word-break:break-word}
+.entry.ok{border-color:var(--ok);color:#8fb8a0}
+.entry.info{border-color:var(--in);color:#7f9bb8}
+.entry.warn{border-color:var(--warn);color:#c8a95a}
+.entry.err{border-color:var(--err);color:#d88}
+.entry .t{color:#44505c;margin-right:6px}
+dialog{background:var(--panel);color:var(--txt);border:1px solid #2a3542;border-radius:10px;padding:18px;width:min(440px,92vw);font:13px var(--mono)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h3{margin:0 0 14px;color:var(--ok);font-size:14px}
+dialog label{display:flex;flex-direction:column;gap:5px;margin-bottom:12px;color:var(--dim);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+dialog input,dialog select{text-transform:none;letter-spacing:0;font-size:13px;color:var(--txt);width:100%}
+dialog .row{flex:1}
+dialog .end{justify-content:flex-end;margin-top:6px}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#161d26;border:1px solid #2a3542;border-radius:8px;padding:8px 14px;font-size:12px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;z-index:9}
+.toast.show{opacity:1}
+@media (max-width:860px){
+  .app{grid-template-columns:1fr}
+  .side,.log{display:none}
+  .mobbar{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
+  .mobbar .item{width:auto;white-space:nowrap}
+  .top{padding:10px 12px}
+  .feed{padding:12px}
+  .composer,.recv{padding-left:12px;padding-right:12px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <aside class="side">
+    <div class="brand">CIPHER<span>//</span>AGENT<small>kryptomaschinen-messenger</small></div>
+    <div class="sec">// channels</div>
+    <div id="chanList" class="list"></div>
+    <button class="btn wide primary" id="newChan">+ spawn channel</button>
+  <button class="btn wide" id="installBtn">⤓ als App installieren</button>
+    <div class="sec">// machines</div>
+    <div class="mach"><b><span class="dot aes"></span>AES-256-GCM</b><p>modern · PBKDF2 · manipulationssicher</p></div>
+    <div class="mach"><b><span class="dot enigma"></span>ENIGMA I</b><p>3 Rotoren · Steckerbrett · historisch, unsicher</p></div>
+    <div class="mach"><b><span class="dot vigenere"></span>VIGENÈRE</b><p>Polyalphabet · historisch, unsicher</p></div>
+    <div class="foot"><span class="ok pulse">●</span> lokal · Schlüssel bleiben im Browser<br><span id="uptime">session 00:00:00</span></div>
+  </aside>
+
+  <main class="main">
+    <div class="mobbar" id="mobList"></div>
+    <header class="top">
+      <div class="title" id="title">kein Kanal</div>
+      <span class="chip" id="chip">—</span>
+      <span class="stat" id="stat"></span>
+      <button class="btn sm ghost danger" id="delChan" title="Kanal löschen">× löschen</button>
+    </header>
+    <section class="feed" id="feed"></section>
+    <div class="recv">
+      <div class="sec">// inbound · [AGT:…]-Paket einfügen</div>
+      <div class="row" style="margin-top:6px">
+        <input id="inWire" placeholder="[AGT:ENIGMA] ABCDE FGHIJ …" autocomplete="off" spellcheck="false">
+        <button class="btn" id="recvBtn">decrypt</button>
+      </div>
+    </div>
+    <form class="composer" id="composer">
+      <span class="prompt">❯</span>
+      <textarea id="msg" rows="1" placeholder="Nachricht an den Kanal…" disabled></textarea>
+      <button class="btn primary" id="sendBtn" type="submit" disabled>send ⏎</button>
+    </form>
+  </main>
+
+  <aside class="log">
+    <div class="sec">// tool log</div>
+    <div id="log" class="list"></div>
+  </aside>
+</div>
+
+<dialog id="dlg">
+  <form id="dlgForm">
+    <h3>// spawn channel</h3>
+    <label>Name<input id="dlgName" maxlength="24" autocomplete="off"></label>
+    <label>Maschine<select id="dlgMach"></select></label>
+    <label>Schlüssel (Passphrase)
+      <div class="row"><input id="dlgKey" type="password" autocomplete="off" spellcheck="false"><button type="button" class="btn ghost" id="dlgGen">gen</button></div>
+    </label>
+    <p class="hint" id="dlgHint"></p>
+    <p class="hint">Der Schlüssel liegt nur in diesem Browser. Empfänger braucht exakt denselben Schlüssel und dieselbe Maschine.</p>
+    <div class="row end">
+      <button type="button" class="btn ghost" id="dlgCancel">abbrechen</button>
+      <button type="submit" class="btn primary">spawn</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+const $ = s => document.querySelector(s);
+const enc = new TextEncoder(), dec = new TextDecoder();
+const te = s => enc.encode(s);
+const rid = () => Math.random().toString(36).slice(2, 10);
+const STORE = 'cipher-agent.v1';
+
+// ==CRYPTO==
+const CHECK = 'CHK';
+const A = 65;
+const ci = ch => ch.charCodeAt(0) - A;
+const code = i => String.fromCharCode(i + A);
+const norm = s => s.toUpperCase().replace(/Ä/g,'AE').replace(/Ö/g,'OE').replace(/Ü/g,'UE').replace(/ß/g,'SS').replace(/[^A-Z]/g,'');
+const group = s => (s.match(/.{1,5}/g) || []).join(' ');
+
+// Schlüssel -> deterministische Bytes (SHA-256 im Zähler-Modus)
+async function keyBytes(key, n) {
+  const out = [];
+  for (let i = 0; out.length < n; i++) {
+    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', te('cipher-agent|' + i + '|' + key)));
+    out.push(...h);
+  }
+  return out.slice(0, n);
+}
+
+// ---- AES-256-GCM (modern, echte Verschlüsselung, WebCrypto) ----
+const b64 = u8 => { let s = ''; for (const x of u8) s += String.fromCharCode(x); return btoa(s); };
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function aesKey(pass, salt) {
+  const base = await crypto.subtle.importKey('raw', te(pass), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 250000, hash: 'SHA-256' },
+    base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function aesEnc(text, key) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const k = await aesKey(key, salt);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, te(text)));
+  const all = new Uint8Array(28 + ct.length);
+  all.set(salt, 0); all.set(iv, 16); all.set(ct, 28);
+  return b64(all);
+}
+async function aesDec(body, key) {
+  let all;
+  try { all = unb64(body.replace(/\s/g, '')); } catch { throw new Error('kein gültiges Base64'); }
+  if (all.length < 29) throw new Error('Paket zu kurz');
+  const k = await aesKey(key, all.slice(0, 16));
+  try {
+    return dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(16, 28) }, k, all.slice(28)));
+  } catch { throw new Error('Schlüssel falsch oder Paket verändert'); }
+}
+
+// ---- ENIGMA I (Simulation, historisch, nicht sicher) ----
+const ROTORS = {
+  I:  ['EKMFLGDQVZNTOWYHXUSPAIBRCJ', 'Q'],
+  II: ['AJDKSIRUXBLHWTMCQGZNPYFVOE', 'E'],
+  III:['BDFHJLCPRTXVZNYEIWGAKMUSQO', 'V'],
+  IV: ['ESOVPZJAYQUIRHXLNFTGKDCMWB', 'J'],
+  V:  ['VZBRGITYUPSDNHLXAWMJQOFECK', 'Z'],
+};
+const REFLECTOR_B = 'YRUHQSLDPXNGOKMIEBFZCWVJAT';
+async function enigmaSetup(key) {
+  const B = await keyBytes(key, 64);
+  const names = ['I', 'II', 'III', 'IV', 'V'];
+  for (let i = 4; i > 0; i--) { const j = B[i] % (i + 1); [names[i], names[j]] = [names[j], names[i]]; }
+  const rot = names.slice(0, 3);
+  const pos = [B[5] % 26, B[6] % 26, B[7] % 26];
+  const ring = [B[8] % 26, B[9] % 26, B[10] % 26];
+  const perm = [...Array(26).keys()];
+  for (let i = 25; i > 0; i--) { const j = B[36 - i] % (i + 1); [perm[i], perm[j]] = [perm[j], perm[i]]; }
+  const plug = [...Array(26).keys()];
+  for (let k = 0; k < 12; k += 2) { plug[perm[k]] = perm[k + 1]; plug[perm[k + 1]] = perm[k]; }
+  return { rot, pos, ring, plug };
+}
+const shiftOf = (pos, ring) => (pos - ring + 26) % 26;
+function rotorFwd(c, name, pos, ring) {
+  const s = shiftOf(pos, ring), w = ROTORS[name][0];
+  return (ci(w[(c + s) % 26]) - s + 26) % 26;
+}
+function rotorBwd(c, name, pos, ring) {
+  const s = shiftOf(pos, ring), w = ROTORS[name][0];
+  const j = w.indexOf(code((c + s) % 26));
+  return (j - s + 26) % 26;
+}
+function enigmaRun(text, st) {
+  let l = st.pos[0], m = st.pos[1], r = st.pos[2];
+  const notchM = ci(ROTORS[st.rot[1]][1]), notchR = ci(ROTORS[st.rot[2]][1]);
+  let out = '';
+  for (const ch of text) {
+    if (m === notchM) { m = (m + 1) % 26; l = (l + 1) % 26; }   // Doppelschritt
+    else if (r === notchR) { m = (m + 1) % 26; }
+    r = (r + 1) % 26;
+    let x = st.plug[ci(ch)];
+    x = rotorFwd(x, st.rot[2], r, st.ring[2]);
+    x = rotorFwd(x, st.rot[1], m, st.ring[1]);
+    x = rotorFwd(x, st.rot[0], l, st.ring[0]);
+    x = ci(REFLECTOR_B[x]);
+    x = rotorBwd(x, st.rot[0], l, st.ring[0]);
+    x = rotorBwd(x, st.rot[1], m, st.ring[1]);
+    x = rotorBwd(x, st.rot[2], r, st.ring[2]);
+    out += code(st.plug[x]);
+  }
+  return out;
+}
+async function enigmaEnc(text, key) {
+  const t = norm(text);
+  if (!t) throw new Error('Nur A–Z (Umlaute ok) – nichts zum Verschlüsseln übrig');
+  return group(enigmaRun(norm(CHECK + t), await enigmaSetup(key)));
+}
+async function enigmaDec(body, key) {
+  const p = enigmaRun(norm(body), await enigmaSetup(key));
+  if (!p.startsWith(CHECK)) throw new Error('Schlüssel passt nicht');
+  return p.slice(CHECK.length);
+}
+
+// ---- VIGENÈRE (Polyalphabet, historisch, nicht sicher) ----
+async function vigKey(key) { return (await keyBytes(key, 24)).map(b => b % 26); }
+async function vigEnc(text, key) {
+  const t = norm(text);
+  if (!t) throw new Error('Nur A–Z (Umlaute ok) – nichts zum Verschlüsseln übrig');
+  const p = norm(CHECK + t), k = await vigKey(key);
+  let out = '';
+  for (let i = 0; i < p.length; i++) out += code((ci(p[i]) + k[i % k.length]) % 26);
+  return group(out);
+}
+async function vigDec(body, key) {
+  const p = norm(body), k = await vigKey(key);
+  let out = '';
+  for (let i = 0; i < p.length; i++) out += code((ci(p[i]) - k[i % k.length] + 26) % 26);
+  if (!out.startsWith(CHECK)) throw new Error('Schlüssel passt nicht');
+  return out.slice(CHECK.length);
+}
+// ==/CRYPTO==
+
+const ENGINE = {
+  aes:      { enc: aesEnc, dec: aesDec, name: 'AES-256-GCM', tag: 'AES' },
+  enigma:   { enc: enigmaEnc, dec: enigmaDec, name: 'ENIGMA I', tag: 'ENIGMA' },
+  vigenere: { enc: vigEnc, dec: vigDec, name: 'VIGENÈRE', tag: 'VIGENERE' },
+};
+const WIRE = /^\s*\[AGT:([A-Z]+)\]\s*([\s\S]+?)\s*$/;
+const wireOf = (m, body) => `[AGT:${ENGINE[m].tag}] ${body}`;
+const byTag = tag => Object.keys(ENGINE).find(k => ENGINE[k].tag === tag);
+const HINT = {
+  aes: 'Lange Passphrase (min. 12 Zeichen). Falsche Schlüssel werden erkannt.',
+  enigma: 'Der Schlüssel bestimmt Rotoren, Startstellung, Ringstellung und Steckerbrett. Nur A–Z.',
+  vigenere: 'Der Schlüssel bestimmt die Verschiebungsfolge. Nur A–Z.',
+};
+
+// ---- State ----
+let state;
+try { state = JSON.parse(localStorage.getItem(STORE)); } catch { state = null; }
+if (!state || !Array.isArray(state.channels)) state = { channels: [], active: null };
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch {} };
+const active = () => state.channels.find(c => c.id === state.active) || null;
+
+// ---- UI helpers ----
+const logs = [];
+const now = () => new Date().toTimeString().slice(0, 8);
+function log(kind, msg) { logs.unshift({ t: now(), kind, msg }); logs.splice(60); renderLog(); }
+function renderLog() {
+  const box = $('#log'); box.replaceChildren();
+  for (const e of logs) {
+    const d = document.createElement('div'); d.className = 'entry ' + e.kind;
+    const t = document.createElement('span'); t.className = 't'; t.textContent = e.t;
+    d.append(t, document.createTextNode(e.msg)); box.append(d);
+  }
+}
+let toastT;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1900);
+}
+async function copy(text, what) {
+  try { await navigator.clipboard.writeText(text); toast(what + ' kopiert'); log('ok', 'clipboard · ' + what); }
+  catch { window.prompt('Zum Kopieren:', text); }
+}
+const linkFor = wire => location.href.split('#')[0] + '#msg=' + encodeURIComponent(wire);
+const btn = (t, f, cls = 'btn ghost sm') => { const b = document.createElement('button'); b.className = cls; b.textContent = t; b.type = 'button'; b.onclick = f; return b; };
+const hint = t => { const d = document.createElement('div'); d.className = 'hint'; d.textContent = t; return d; };
+
+function renderChannels() {
+  for (const id of ['#chanList', '#mobList']) {
+    const box = $(id); box.replaceChildren();
+    if (!state.channels.length && id === '#chanList') box.append(hint('keine Kanäle – spawn channel'));
+    for (const c of state.channels) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'item' + (c.id === state.active ? ' on' : '');
+      const d = document.createElement('span'); d.className = 'dot ' + c.machine;
+      const n = document.createElement('span'); n.className = 'n'; n.textContent = '#' + c.name;
+      const k = document.createElement('span'); k.className = 'c'; k.textContent = c.msgs.length;
+      b.append(d, n, k);
+      b.onclick = () => { state.active = c.id; save(); renderAll(); };
+      box.append(b);
+    }
+  }
+}
+function renderTop() {
+  const c = active();
+  $('#title').textContent = c ? '#' + c.name : 'kein Kanal';
+  const chip = $('#chip');
+  chip.className = 'chip' + (c ? ' ' + c.machine : '');
+  chip.textContent = c ? ENGINE[c.machine].name : '—';
+  $('#stat').textContent = c ? `${c.msgs.length} msgs · key ●●●●●● · lokal` : '';
+  $('#delChan').hidden = !c;
+  $('#msg').disabled = !c;
+  $('#sendBtn').disabled = !c;
+}
+function renderFeed() {
+  const feed = $('#feed'); feed.replaceChildren();
+  const c = active();
+  if (!c) {
+    const e = document.createElement('div'); e.className = 'empty';
+    e.innerHTML = 'agent ready.<br>Lege mit <code>+ spawn channel</code> einen Kanal an.<br>Jeder Kanal hat eine Maschine und einen Schlüssel.<br>Ohne den richtigen Schlüssel bleibt der Ciphertext unlesbar.';
+    feed.append(e); return;
+  }
+  if (!c.msgs.length) feed.append(Object.assign(document.createElement('div'), { className: 'empty', textContent: `Kanal #${c.name} offen. Warte auf die erste Nachricht.` }));
+  for (const m of c.msgs) {
+    const el = document.createElement('div'); el.className = 'msg ' + m.dir;
+    const meta = document.createElement('div'); meta.className = 'meta';
+    const who = document.createElement('b'); who.textContent = m.dir === 'out' ? 'OUT' : 'IN';
+    meta.append('[' + new Date(m.t).toTimeString().slice(0, 8) + '] ', who, ` · ${ENGINE[c.machine].name} · ${m.dir === 'out' ? 'encrypted' : 'decrypted'}`);
+    const txt = document.createElement('div'); txt.className = 'txt'; txt.textContent = m.text;
+    const wire = document.createElement('pre'); wire.className = 'wire'; wire.textContent = m.wire;
+    const acts = document.createElement('div'); acts.className = 'acts';
+    acts.append(btn('copy cipher', () => copy(m.wire, 'Ciphertext')), btn('link', () => copy(linkFor(m.wire), 'Link')));
+    el.append(meta, txt, wire, acts);
+    feed.append(el);
+  }
+  feed.scrollTop = feed.scrollHeight;
+}
+function renderAll() { renderChannels(); renderTop(); renderFeed(); }
+
+// ---- Actions ----
+async function send() {
+  const c = active(); if (!c) return;
+  const ta = $('#msg'); const text = ta.value.trim(); if (!text) return;
+  $('#sendBtn').disabled = true;
+  try {
+    const body = await ENGINE[c.machine].enc(text, c.key);
+    const wire = wireOf(c.machine, body);
+    c.msgs.push({ id: rid(), dir: 'out', text, wire, t: Date.now() });
+    ta.value = ''; ta.style.height = '';
+    save(); renderAll();
+    log('ok', `cipher.encrypt(machine=${c.machine}, key=••••••) → ${body.length} zeichen`);
+  } catch (e) { log('err', e.message); toast(e.message); }
+  finally { $('#sendBtn').disabled = !active(); }
+}
+async function receive(raw) {
+  const m = WIRE.exec(raw || '');
+  if (!m) { log('err', 'kein gültiges [AGT:…]-Paket'); toast('Kein gültiges Paket'); return; }
+  const mid = byTag(m[1]);
+  if (!mid) { log('err', `unbekannte Maschine ${m[1]}`); toast('Unbekannte Maschine'); return; }
+  const wire = wireOf(mid, m[2]);
+  const cands = state.channels.filter(c => c.machine === mid);
+  if (!cands.length) { log('warn', `kein ${ENGINE[mid].name}-Kanal – Paket bleibt verschlossen`); toast('Kein passender Kanal'); return; }
+  log('info', `cipher.decrypt(machine=${mid}) · prüfe ${cands.length} Schlüssel`);
+  for (const c of cands) {
+    try {
+      const text = await ENGINE[mid].dec(m[2], c.key);
+      c.msgs.push({ id: rid(), dir: 'in', text, wire, t: Date.now() });
+      state.active = c.id; save(); $('#inWire').value = ''; renderAll();
+      log('ok', `decrypt ✓ · Kanal #${c.name} · Schlüssel passt`);
+      toast('Entschlüsselt in #' + c.name);
+      return;
+    } catch { /* falscher Schlüssel – nächsten probieren */ }
+  }
+  log('warn', 'kein Schlüssel passt – Paket bleibt verschlossen');
+  toast('Schlüssel passt nicht');
+}
+
+// ---- Spawn channel dialog ----
+const dlg = $('#dlg'), sel = $('#dlgMach');
+for (const [v, t] of [['aes', 'AES-256-GCM (modern)'], ['enigma', 'ENIGMA I (historisch)'], ['vigenere', 'VIGENÈRE (historisch)']]) {
+  const o = document.createElement('option'); o.value = v; o.textContent = t; sel.append(o);
+}
+const setHint = () => { $('#dlgHint').textContent = HINT[sel.value]; };
+sel.onchange = setHint;
+function genKey() {
+  const alph = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const r = crypto.getRandomValues(new Uint32Array(20));
+  let s = '';
+  for (let i = 0; i < 20; i++) { s += alph[r[i] % alph.length]; if (i % 5 === 4 && i < 19) s += '-'; }
+  return s;
+}
+$('#newChan').onclick = () => { $('#dlgName').value = ''; $('#dlgKey').value = ''; setHint(); dlg.showModal(); $('#dlgName').focus(); };
+$('#dlgCancel').onclick = () => dlg.close();
+$('#dlgGen').onclick = () => { $('#dlgKey').value = genKey(); $('#dlgKey').type = 'text'; };
+$('#dlgForm').onsubmit = e => {
+  e.preventDefault();
+  const name = $('#dlgName').value.trim(), key = $('#dlgKey').value;
+  if (!name || key.length < 6) { toast('Name und Schlüssel (min. 6 Zeichen) angeben'); return; }
+  const c = { id: rid(), name, machine: sel.value, key, msgs: [] };
+  state.channels.push(c); state.active = c.id; save(); dlg.close();
+  log('ok', `spawn channel #${name} · ${ENGINE[c.machine].name}`);
+  renderAll();
+};
+$('#delChan').onclick = () => {
+  const c = active(); if (!c) return;
+  if (!confirm(`Kanal #${c.name} inkl. Verlauf und Schlüssel von diesem Gerät löschen?`)) return;
+  state.channels = state.channels.filter(x => x.id !== c.id);
+  state.active = state.channels[0]?.id || null;
+  save(); log('warn', `kanal #${c.name} gelöscht`); renderAll();
+};
+
+// ---- Composer / inbound ----
+$('#composer').onsubmit = e => { e.preventDefault(); send(); };
+$('#msg').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
+$('#msg').addEventListener('input', e => { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 160) + 'px'; });
+$('#recvBtn').onclick = () => receive($('#inWire').value);
+$('#inWire').addEventListener('keydown', e => { if (e.key === 'Enter') receive($('#inWire').value); });
+
+// ---- Session clock ----
+const t0 = Date.now();
+setInterval(() => {
+  const s = Math.floor((Date.now() - t0) / 1000), p = n => String(n).padStart(2, '0');
+  $('#uptime').textContent = `session ${p((s / 3600) | 0)}:${p(((s / 60) | 0) % 60)}:${p(s % 60)}`;
+}, 1000);
+
+// ---- Boot ----
+renderAll(); renderLog();
+log('info', 'boot · 3 maschinen geladen · webcrypto ' + (crypto.subtle ? 'ok' : 'FEHLT (https nötig)'));
+const hm = location.hash.match(/^#msg=(.+)$/);
+if (hm) {
+  const raw = decodeURIComponent(hm[1]);
+  $('#inWire').value = raw;
+  history.replaceState(null, '', location.pathname + location.search);
+  log('info', 'link erkannt · Paket aus Fragment geladen (nicht an Server gesendet)');
+  receive(raw);
+}
+// ---- Install (PWA) ----
+let deferredPrompt = null;
+const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; log('info', 'install · Browser meldet: installierbar'); });
+window.addEventListener('appinstalled', () => { deferredPrompt = null; log('ok', 'install · App installiert'); toast('App installiert'); });
+$('#installBtn').onclick = async () => {
+  if (isStandalone) { toast('Läuft bereits als App'); return; }
+  if (deferredPrompt) {
+    deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    log(outcome === 'accepted' ? 'ok' : 'warn', 'install · ' + outcome);
+    return;
+  }
+  const msg = 'Chrome/Edge: Installieren-Symbol (⊕) in der Adressleiste oder Menü ⋮ → „App installieren“. iPhone: Teilen → „Zum Home-Bildschirm“.';
+  log('warn', 'install · kein Install-Prompt von diesem Browser – ' + msg);
+  window.alert(msg);
+};
+if (isStandalone) $('#installBtn').hidden = true;
+// Service Worker: nötig für die Installierbarkeit, nur über http(s)
+if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
+  navigator.serviceWorker.register('sw.js').then(
+    r => log('info', 'sw · registriert (' + r.scope + ')'),
+    err => log('warn', 'sw · nicht registriert: ' + err.message)
+  );
+}
+})();
+</script>
+</body>
+</html>
