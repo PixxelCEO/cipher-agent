@@ -145,6 +145,7 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
 }
 .xqr{margin-top:10px;max-width:220px}.xqr svg{width:100%;height:auto;display:block;border-radius:6px}.xqrerr{font-size:12px;opacity:.7;margin-top:8px}
 .scanov{position:fixed;inset:0;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}.scanov[hidden]{display:none}.scanbox{width:min(92vw,420px);display:flex;flex-direction:column;gap:10px}#scanVid{width:100%;border-radius:8px;background:#000}.scanhead{display:flex;justify-content:space-between;align-items:center;gap:8px}.scanfile{text-align:center;cursor:pointer}
+.recvrow{flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -205,7 +206,7 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
       <section class="feed" id="feed"></section>
       <div class="recv" id="recv">
         <div class="sec">// eingehend · [AGT:…]-paket einfügen</div>
-        <div class="row" style="margin-top:6px">
+        <div class="row recvrow" style="margin-top:6px">
           <input id="inWire" placeholder="[AGT:ENIGMA] ID ABCDE FGHIJ …" autocomplete="off" spellcheck="false">
           <input id="pinRecv" class="pin" type="password" inputmode="numeric" maxlength="8" placeholder="PIN (nur Einmal)" autocomplete="off">
           <button class="btn" id="recvBtn">entschlüsseln</button>
