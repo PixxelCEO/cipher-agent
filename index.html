@@ -52,6 +52,10 @@ aside,main{min-height:0;overflow:hidden}
 .btn:disabled{opacity:.4;cursor:default}
 .btn.wide{width:100%}
 .btn.sm{padding:3px 8px;font-size:11px}
+.btn.panic{background:rgba(255,92,92,.14);border-color:rgba(255,92,92,.7);color:var(--err);font-weight:700;letter-spacing:.06em}
+.btn.panic:hover{background:rgba(255,92,92,.26)}
+.dmsline{font-size:12px;color:var(--txt);line-height:1.6}
+.dmsline.wn{color:var(--warn)}
 .foot{margin-top:auto;color:var(--dim);font-size:11px;line-height:1.6}
 .ok{color:var(--ok)}
 .wn{color:var(--warn)}
@@ -91,8 +95,8 @@ aside,main{min-height:0;overflow:hidden}
 .padd{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
 .padd .row{flex-wrap:wrap;margin-top:6px}
 #pName{flex:0 0 170px}
-#pPeer{flex:1 1 260px;text-transform:uppercase}
-#pKey{flex:1 1 180px}
+#xIn{flex:1 1 280px}
+.xcode{flex:1;min-width:0;font-size:11px;word-break:break-all;color:var(--ok);background:#07090c;border:1px solid var(--line);border-radius:6px;padding:8px 10px}
 .keybar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
 .keybar input{flex:1;min-width:200px}
 .feed{flex:1;overflow:auto;padding:16px 18px;display:flex;flex-direction:column;gap:14px;min-height:0}
@@ -162,6 +166,7 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
       <span class="stat" id="stat"></span>
       <button class="btn sm ghost danger" id="clearBtn" hidden>verlauf löschen</button>
       <button class="btn sm ghost danger" id="delBtn" hidden>kontakt löschen</button>
+      <button class="btn sm panic" id="panicBtn" type="button" title="Sofort alles auf diesem Gerät löschen">NOTFALL · alles löschen</button>
     </header>
 
     <section class="picker" id="picker"></section>
@@ -172,23 +177,22 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
         <div class="sec">// kontakte dieser maschine</div>
         <div id="partnerList" class="plist"></div>
         <div class="padd">
-          <div class="sec">// kontakt hinzufügen · id des anderen eintragen</div>
-          <div class="row">
-            <input id="pName" maxlength="24" placeholder="nickname (z. B. Anna)" autocomplete="off" spellcheck="false">
-            <input id="pPeer" maxlength="23" placeholder="ID des kontakts  XXXXX-XXXXX-XXXXX-XXXXX" autocomplete="off" spellcheck="false">
+          <div class="sec">// dein austausch-code · schick ihn dem kontakt</div>
+          <div class="row" style="margin-top:6px">
+            <div class="xcode" id="xcode"></div>
+            <button class="btn ghost" id="xCopy" type="button">kopieren</button>
           </div>
-          <div class="row">
-            <input id="pKey" type="password" placeholder="gemeinsamer schlüssel (min. 6)" autocomplete="off" spellcheck="false">
-            <button class="btn ghost" id="pGen" type="button">gen</button>
-            <button class="btn primary" id="pAdd" type="button">kontakt speichern</button>
+          <div class="sec" style="margin-top:14px">// code vom kontakt einfügen · beide tauschen einmal</div>
+          <div class="row" style="margin-top:6px">
+            <input id="pName" maxlength="24" placeholder="name (optional)" autocomplete="off" spellcheck="false">
+            <input id="xIn" placeholder="[AGT:KEY] XXXXX-XXXXX-XXXXX-XXXXX <nick> …" autocomplete="off" spellcheck="false">
+            <button class="btn primary" id="xAdd" type="button">tauschen</button>
           </div>
+          <p class="hint">Der Austausch-Code enthält deine ID und deinen öffentlichen Schlüssel. Beides darf offen verschickt werden. Den gemeinsamen Schlüssel berechnet jede Seite selbst; er steht in keinem Code.</p>
         </div>
       </section>
       <div class="keybar" id="keybar">
-        <span class="sec">// gemeinsamer schlüssel</span>
-        <input id="keyIn" type="password" autocomplete="off" spellcheck="false">
-        <button class="btn" id="keySet">setzen</button>
-        <button class="btn ghost" id="keyGen">gen</button>
+        <span class="sec">// schlüssel</span>
         <button class="btn ghost danger" id="keyForget">vergessen</button>
         <span class="hint" id="keyHint" style="width:100%;margin:0"></span>
       </div>
@@ -229,6 +233,45 @@ const te = s => enc.encode(s);
 const rid = () => Math.random().toString(36).slice(2, 10);
 const STORE = 'cipher-agent.v3';
 const OLD = 'cipher-agent.v2';
+
+// ---- Notfall & Selbstzerstörung: stehen vor allem anderen ----
+// Gelöscht wird alles mit dem Präfix 'cipher-agent' (localStorage, sessionStorage, Caches, Service Worker).
+// Andere Apps auf derselben Adresse bleiben unberührt.
+const DMS_KEY = 'cipher-agent.dms';          // { on, lastOk }: Zeitpunkt des letzten OK in Millisekunden
+const DAY_MS = 24 * 60 * 60 * 1000;
+let dead = false, dmsTimer = null;           // dead: nach dem Löschen wird nichts mehr geschrieben
+function dmsRead() { try { return JSON.parse(localStorage.getItem(DMS_KEY)); } catch { return null; } }
+function dmsWrite(v) { if (dead) return; try { localStorage.setItem(DMS_KEY, JSON.stringify(v)); } catch {} }
+// fail-closed: ein kaputter Eintrag zählt als abgelaufen
+function dmsExpired(d) { return !!d && !!d.on && !(Date.now() - d.lastOk <= DAY_MS); }
+function wipeAll(why) {
+  dead = true;
+  if (dmsTimer) clearInterval(dmsTimer);
+  for (const s of [localStorage, sessionStorage]) {
+    try { for (const k of Object.keys(s)) if (k.startsWith('cipher-agent')) s.removeItem(k); } catch {}
+  }
+  try { if (window.caches) caches.keys().then(ns => ns.forEach(n => { if (n.includes('cipher-agent')) caches.delete(n); })); } catch {}
+  try { if (navigator.serviceWorker) navigator.serviceWorker.getRegistration().then(r => r && r.unregister()); } catch {}
+  try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+  document.body.replaceChildren();
+  const box = document.createElement('div');
+  box.style.cssText = 'min-height:100vh;padding:32px;box-sizing:border-box;background:#0a0c0f;color:#c9d1d9;font:14px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
+  const h = document.createElement('div');
+  h.style.cssText = 'font-weight:700;letter-spacing:.1em;color:#ff5c5c;font-size:18px;margin-bottom:12px';
+  h.textContent = 'GELÖSCHT';
+  const p1 = document.createElement('p'); p1.textContent = why;
+  const p2 = document.createElement('p'); p2.style.color = '#5d6a78';
+  p2.textContent = 'Alle Schlüssel, Kontakte und Nachrichten dieser App sind aus dem Speicher des Browsers entfernt. Eine installierte App entfernst du über ihr Menü (Deinstallieren).';
+  const again = document.createElement('button'); again.type = 'button'; again.textContent = 'neu öffnen';
+  again.style.cssText = 'margin-top:12px;padding:8px 14px;background:#141a21;color:#c9d1d9;border:1px solid #1e2730;border-radius:6px;font:inherit;cursor:pointer';
+  again.onclick = () => location.reload();
+  box.append(h, p1, p2, again);
+  document.body.append(box);
+}
+// erster Start: die erste 24-h-Frist beginnt jetzt; ist sie abgelaufen, sofort löschen
+const dmsNow = dmsRead();
+if (!dmsNow) dmsWrite({ on: true, lastOk: Date.now() });
+else if (dmsExpired(dmsNow)) { wipeAll('Selbstzerstörung: In den letzten 24 Stunden wurde kein OK gedrückt.'); return; }
 
 // ==CRYPTO==
 const CHECK = 'CHK';
@@ -458,8 +501,8 @@ const sha = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', 
 let reveal = null;   // einmal geöffnete Nachricht – nur im Speicher, nie in der Historie
 const byTag = tag => Object.keys(ENGINE).find(k => ENGINE[k].tag === tag);
 
-// ---- State: deine Identität, Kontakte je Maschine (ID + gemeinsamer Schlüssel + Verlauf) ----
-const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch {} };
+// ---- State: Identität (ID, Nickname, Schlüsselpaar), Kontakte je Maschine (Schlüssel aus Austausch, Verlauf) ----
+const save = () => { if (dead) return; try { localStorage.setItem(STORE, JSON.stringify(state)); } catch {} };
 let state = null;
 try { state = JSON.parse(localStorage.getItem(STORE)); } catch { state = null; }
 let migrated = false;
@@ -478,13 +521,17 @@ if (!state || typeof state !== 'object') {
   }
 }
 const oldMe = state.me && normId(state.me.id);
-state.me = oldMe ? { id: oldMe, nick: String(state.me.nick || '').slice(0, 24) } : { id: genKey(), nick: '' };
+state.me = oldMe
+  ? { id: oldMe, nick: String(state.me.nick || '').slice(0, 24), pub: state.me.pub || null, jwk: state.me.jwk || null }
+  : { id: genKey(), nick: '', pub: null, jwk: null };
 state.partners = (Array.isArray(state.partners) ? state.partners : [])
   .filter(p => p && ENGINE[p.m] && typeof p.id === 'string' && typeof p.name === 'string');
 for (const p of state.partners) {
   p.msgs = Array.isArray(p.msgs) ? p.msgs : [];
   p.key = typeof p.key === 'string' ? p.key : null;
   p.peer = normId(p.peer);
+  p.pub = typeof p.pub === 'string' ? p.pub : null;
+  p.safety = typeof p.safety === 'string' ? p.safety : null;
   p.verified = !!p.verified;
 }
 state.burned = state.burned || {}; state.attempts = state.attempts || {};
@@ -495,10 +542,46 @@ if (sp) state.active = sp.m;
 save();
 if (migrated) { try { localStorage.removeItem(OLD); } catch {} }
 
+// ---- Schlüsseltausch: ECDH P-256 + HKDF. Beide Seiten rechnen denselben Schlüssel aus, niemand schickt ihn ----
+const b64u = u8 => b64(u8).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => unb64(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4));
+const ECDH = { name: 'ECDH', namedCurve: 'P-256' };
+const xcode = () => `[AGT:KEY] ${state.me.id}${state.me.nick ? ` <${state.me.nick}>` : ''} ${state.me.pub}`;
+const KEY_RE = /^\s*\[AGT:KEY\]\s+([A-Z0-9]{5}(?:-[A-Z0-9]{5}){3})(?:\s+<([^<>\[\]]{1,24})>)?\s+([A-Za-z0-9_-]{80,100})\s*$/;
+let idPromise = null;
+function ensureIdentity() {
+  if (state.me.jwk && state.me.pub) return Promise.resolve();
+  if (!idPromise) idPromise = (async () => {
+    const kp = await crypto.subtle.generateKey(ECDH, true, ['deriveBits']);
+    const jwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
+    const pub = b64u(new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey)));
+    state.me.jwk = jwk; state.me.pub = pub;   // beide Teile zusammen, nie halb
+    save();
+  })().finally(() => { idPromise = null; });
+  return idPromise;
+}
+const myPrivate = () => crypto.subtle.importKey('jwk', state.me.jwk, ECDH, false, ['deriveBits']);
+async function sharedBits(peerPub) {
+  const pub = await crypto.subtle.importKey('raw', unb64u(peerPub), ECDH, false, []);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: pub }, await myPrivate(), 256));
+}
+async function machineKeyFrom(shared, m) {
+  const hk = await crypto.subtle.importKey('raw', shared, 'HKDF', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: te('cipher-agent|xchg|v1'), info: te('machine|' + m) }, hk, 256);
+  return b64u(new Uint8Array(bits));
+}
+// Sicherheitscode: auf beiden Seiten gleich. Mit dem Kontakt kurz vergleichen (Anruf), dann ist klar, dass niemand dazwischen war.
+async function safetyCode(shared, peer) {
+  const ids = [state.me.id, peer].sort().join('|');
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array([...shared, ...te(ids)])));
+  const hex = [...h.slice(0, 4)].map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  return hex.slice(0, 4) + '-' + hex.slice(4);
+}
+
 // ---- UI helpers ----
 const logs = [];
 const now = () => new Date().toTimeString().slice(0, 8);
-function log(kind, msg) { logs.unshift({ t: now(), kind, msg }); logs.splice(60); renderLog(); }
+function log(kind, msg) { if (dead) return; logs.unshift({ t: now(), kind, msg }); logs.splice(60); renderLog(); }
 function renderLog() {
   const box = $('#log'); box.replaceChildren();
   for (const e of logs) {
@@ -509,6 +592,7 @@ function renderLog() {
 }
 let toastT;
 function toast(msg) {
+  if (dead) return;
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1900);
 }
@@ -579,15 +663,63 @@ function idCard() {
   }, 'btn ghost sm'));
   const idv = document.createElement('div'); idv.className = 'idval'; idv.textContent = state.me.id;
   const acts = document.createElement('div'); acts.className = 'acts';
-  acts.append(btn('ID kopieren', () => copy(state.me.id, 'ID'), 'btn ghost sm'), btn('neue ID erzeugen', newId, 'btn ghost sm danger'));
+  acts.append(btn('ID kopieren', () => copy(state.me.id, 'ID'), 'btn ghost sm'), btn('neue ID + schlüssel', newId, 'btn ghost sm danger'));
   const p = document.createElement('p');
-  p.textContent = 'Deine ID ist deine Adresse. Gib sie anderen, damit sie dich als Kontakt eintragen. Jedes Paket trägt sie mit, damit der Empfänger dich erkennt. Der gemeinsame Schlüssel pro Kontakt bleibt geheim.';
+  p.textContent = 'Deine ID ist deine Adresse. Dein Schlüsselpaar erzeugt dein Gerät selbst; den privaten Teil gibst du nie heraus. Kontakte bekommen deinen Austausch-Code, dann könnt nur ihr beide die Nachrichten lesen.';
   card.append(h, row, idv, acts, p);
+  return card;
+}
+// ---- Selbstzerstörung: OK-Knopf alle 24 h ----
+function dmsOk() {
+  dmsWrite({ on: true, lastOk: Date.now() });
+  log('ok', 'selbstzerstörung · OK gedrückt, nächste frist 24 h');
+  toast('OK gespeichert – nächste Frist in 24 h');
+  renderAll();
+}
+function dmsToggle() {
+  const d = dmsRead() || { on: true, lastOk: Date.now() };
+  if (d.on) {
+    if (!confirm('Selbstzerstörung ausschalten? Dann löscht die App nichts mehr automatisch.')) return;
+    dmsWrite({ on: false, lastOk: d.lastOk });
+    log('warn', 'selbstzerstörung · ausgeschaltet');
+  } else {
+    dmsWrite({ on: true, lastOk: Date.now() });
+    log('ok', 'selbstzerstörung · eingeschaltet, frist 24 h ab jetzt');
+  }
+  renderAll();
+}
+function dmsCheck() {
+  if (dead) return;
+  if (dmsExpired(dmsRead())) { wipeAll('Selbstzerstörung: In den letzten 24 Stunden wurde kein OK gedrückt.'); return; }
+  updateDms();
+}
+function updateDms() {
+  const el = document.getElementById('dmsLine');
+  if (!el || dead) return;
+  const d = dmsRead();
+  if (!d || !d.on) { el.textContent = 'ausgeschaltet – die App löscht nichts automatisch.'; el.className = 'dmsline wn'; return; }
+  const due = d.lastOk + DAY_MS, left = due - Date.now(), mins = Math.max(0, Math.floor(left / 60000));
+  el.textContent = `letztes OK: ${new Date(d.lastOk).toLocaleString('de-DE')} · nächstes OK bis ${new Date(due).toLocaleString('de-DE')} (noch ${Math.floor(mins / 60)} h ${mins % 60} min)`;
+  el.className = 'dmsline' + (left < 4 * 3600 * 1000 ? ' wn' : '');
+}
+function dmsCard() {
+  const card = document.createElement('div'); card.className = 'card idcard';
+  const h = document.createElement('h4');
+  const d = document.createElement('span'); d.className = 'dot'; d.style.background = 'var(--err)';
+  const t = document.createElement('span'); t.textContent = 'selbstzerstörung';
+  const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = '24-h-ok';
+  h.append(d, t, chip);
+  const line = document.createElement('div'); line.id = 'dmsLine'; line.className = 'dmsline';
+  const p = document.createElement('p');
+  p.textContent = 'Drück mindestens einmal in 24 Stunden OK. Passiert das nicht, löscht die App alles auf diesem Gerät – spätestens, wenn sie das nächste Mal geöffnet wird. Der NOTFALL-Knopf oben rechts löscht sofort.';
+  const acts = document.createElement('div'); acts.className = 'acts';
+  acts.append(btn('OK – ich bin da', dmsOk, 'btn primary sm'), btn('ausschalten / einschalten', dmsToggle, 'btn ghost sm'));
+  card.append(h, line, p, acts);
   return card;
 }
 function renderPicker() {
   const box = $('#picker'); box.replaceChildren();
-  box.append(idCard());
+  box.append(idCard(), dmsCard());
   for (const m of Object.keys(ENGINE)) {
     const card = document.createElement('div'); card.className = 'card';
     const h = document.createElement('h4');
@@ -607,19 +739,21 @@ function renderPartnerList() {
   const meline = $('#meline'); meline.replaceChildren();
   if (!m) return;
   const who = document.createElement('b'); who.textContent = state.me.nick || 'du';
-  meline.append('du: ', who, ' · ID ', state.me.id, ' ', btn('kopieren', () => copy(state.me.id, 'ID'), 'btn ghost sm'));
+  meline.append('du: ', who, ' · ID ', state.me.id);
+  $('#xcode').textContent = state.me.pub ? xcode() : 'schlüssel werden erzeugt …';
   const box = $('#partnerList'); box.replaceChildren();
   const list = partnersOf(m);
   if (!list.length) {
     box.append(Object.assign(document.createElement('div'), { className: 'empty', textContent:
-      `Noch keine kontakte für ${ENGINE[m].name}. Unten die ID des anderen eintragen und einen gemeinsamen Schlüssel festlegen.` }));
+      `Noch keine kontakte für ${ENGINE[m].name}. Tauscht je einmal den Code – dann richtet sich die Maschine von selbst ein.` }));
   }
   for (const p of list) {
     const row = document.createElement('div'); row.className = 'prow';
     const d = document.createElement('span'); d.className = 'dot ' + (p.verified ? 'verified' : p.key ? m : '');
     const n = document.createElement('span'); n.className = 'n'; n.textContent = p.name;
     const c = document.createElement('span'); c.className = 'c' + (p.verified ? ' ok' : '');
-    c.textContent = (p.verified ? '✓ bestätigt' : p.key ? '● schlüssel · nicht bestätigt' : '○ kein schlüssel') + ' · ' + shortId(p.peer) + ' · ' + p.msgs.length;
+    const status = p.verified ? '✓ bestätigt' : p.pub ? '● getauscht · nicht bestätigt' : p.key ? '● manueller schlüssel (alt)' : '○ nicht getauscht';
+    c.textContent = status + ' · ' + shortId(p.peer) + ' · ' + p.msgs.length;
     row.append(d, n, c, btn('öffnen', () => openPartner(p.id), 'btn primary sm'));
     box.append(row);
   }
@@ -639,14 +773,15 @@ function renderView() {
   $('#pinSend').disabled = !$('#onceChk').checked;
   if (!p) return;
   const hk = !!p.key;
-  $('#keyHint').textContent = hk
-    ? '● schlüssel gesetzt · nur in diesem Browser gespeichert'
-    : '○ kein schlüssel – senden und entschlüsseln gesperrt';
+  $('#keyHint').textContent = p.pub && p.key
+    ? `● getauscht · nur ihr beide könnt entschlüsseln · sicherheitscode ${p.safety || '—'} (bei beiden gleich)`
+    : p.key
+      ? '● manueller schlüssel (alt) – bitte einmal per austausch ersetzen'
+      : '○ noch nicht getauscht – tauscht die codes in der kontaktliste';
   $('#keyForget').disabled = !hk;
   $('#msg').disabled = !hk;
   $('#sendBtn').disabled = !hk;
-  $('#msg').placeholder = hk ? 'Klartext eingeben…' : 'erst schlüssel setzen';
-  $('#keyIn').placeholder = hk ? 'neuer schlüssel (ersetzt den alten)' : 'gemeinsamer schlüssel mit ' + p.name;
+  $('#msg').placeholder = hk ? 'Klartext eingeben…' : 'erst codes tauschen';
 }
 function renderFeed() {
   const feed = $('#feed'); feed.replaceChildren();
@@ -657,7 +792,7 @@ function renderFeed() {
     feed.append(Object.assign(document.createElement('div'), { className: 'empty', textContent:
       p.key
         ? `${p.name} · ${ENGINE[m].name} bereit. Schreib unten eine Nachricht oder füge ein Paket ein.`
-        : `${p.name} hat noch keinen gemeinsamen Schlüssel. Setze oben einen, dann geht es los.` }));
+        : `${p.name} hat noch keinen schlüssel. Tauscht zuerst die codes in der kontaktliste.` }));
   }
   const verifiedTag = v => {
     const s = document.createElement('span'); s.className = v ? 'ok' : 'wn';
@@ -688,7 +823,7 @@ function renderFeed() {
   }
   feed.scrollTop = feed.scrollHeight;
 }
-function renderAll() { renderMachines(); renderSidePartners(); renderPicker(); renderPartnerList(); renderView(); renderFeed(); }
+function renderAll() { if (dead) return; renderMachines(); renderSidePartners(); renderPicker(); renderPartnerList(); renderView(); renderFeed(); updateDms(); }
 
 // ---- Actions ----
 function selectMachine(m) {
@@ -698,44 +833,52 @@ function openPartner(pid) {
   const p = partnerById(pid); if (!p) return;
   if (reveal && reveal.pid !== pid) reveal = null;
   state.active = p.m; state.partner = pid; save(); renderAll();
-  if (!p.key) { toast(`Gemeinsamen schlüssel mit ${p.name} setzen`); $('#keyIn').focus(); }
+  if (!p.key) { toast(`Erst die codes mit ${p.name} tauschen`); }
 }
 function goBack() {
   if (state.partner) state.partner = null; else state.active = null;
   reveal = null; save(); renderAll();
 }
 function newId() {
-  if (!confirm('Neue ID erzeugen? Deine Kontakte kennen dich dann nur noch unter der neuen ID.')) return;
-  state.me.id = genKey(); save(); log('warn', 'neue identität erzeugt'); renderAll();
+  if (!confirm('Neue ID und neues Schlüsselpaar erzeugen? Bestehende Kontakte müssen dann neu tauschen.')) return;
+  state.me.id = genKey(); state.me.jwk = null; state.me.pub = null; save();
+  log('warn', 'neue identität erzeugt'); renderAll();
+  ensureIdentity().then(renderAll);
 }
-function addPartner() {
-  const m = state.active; if (!m) return;
-  const name = $('#pName').value.trim(), peer = normId($('#pPeer').value), key = $('#pKey').value;
-  if (!name) { toast('Nickname für den Kontakt eingeben'); return; }
-  if (!peer) { toast('ID: 20 Zeichen, z. B. ABCDE-FGHIJ-KLMNO-PQRST'); return; }
-  if (peer === state.me.id) { toast('Das ist deine eigene ID'); return; }
-  if (partnersOf(m).some(p => p.peer === peer)) { toast('Diese ID ist bei dieser Maschine schon ein Kontakt'); return; }
-  if (partnersOf(m).some(p => p.name.toLowerCase() === name.toLowerCase())) { toast('Nickname bei dieser Maschine schon vergeben'); return; }
-  if (key.length < 6) { toast('Gemeinsamer schlüssel: mindestens 6 Zeichen'); return; }
-  const p = { id: rid(), name, m, peer, key, msgs: [], verified: false };
-  state.partners.push(p);
-  $('#pName').value = ''; $('#pPeer').value = ''; $('#pKey').value = ''; $('#pKey').type = 'password';
-  save(); log('ok', `kontakt angelegt · ${ENGINE[m].name} · ${name} · ${shortId(peer)}`);
-  openPartner(p.id);
-}
-function setKey() {
-  const p = curPartner(); if (!p) return;
-  const v = $('#keyIn').value;
-  if (v.length < 6) { toast('Schlüssel: mindestens 6 Zeichen'); return; }
-  p.key = v; p.verified = false; save();
-  $('#keyIn').value = ''; $('#keyIn').type = 'password';
-  log('ok', `schlüssel gesetzt · ${p.name} · ${ENGINE[p.m].name}`);
-  renderAll();
+// Schlüsseltausch: fremden Code einfügen, daraus entsteht der Schlüssel dieser Maschine
+async function exchange() {
+  const m = state.active;
+  if (!m) { toast('Erst eine Maschine wählen, dann den Code einfügen'); return; }
+  try { await ensureIdentity(); } catch (e) { log('err', 'schlüsselpaar: ' + e.message); toast('Schlüssel konnten nicht erzeugt werden'); return; }
+  if (!state.me.jwk || !state.me.pub) { toast('Schlüssel fehlen – Seite neu laden'); return; }
+  const mm = KEY_RE.exec($('#xIn').value || '');
+  if (!mm) { toast('Austausch-Code ungültig – er beginnt mit [AGT:KEY]'); return; }
+  const peer = mm[1], peerNick = mm[2] || '', pub = mm[3];
+  if (peer === state.me.id) { toast('Das ist dein eigener Code'); return; }
+  const ex = partnersOf(m).find(p => p.peer === peer) || null;
+  const name = nickOk($('#pName').value) || nickOk(peerNick) || shortId(peer);
+  if (!ex && partnersOf(m).some(p => p.name.toLowerCase() === name.toLowerCase())) {
+    toast('Name bei dieser Maschine schon vergeben – anderen Namen eingeben'); return;
+  }
+  try {
+    const shared = await sharedBits(pub);
+    const key = await machineKeyFrom(shared, m);
+    const safety = await safetyCode(shared, peer);
+    let p = ex;
+    if (ex) { ex.key = key; ex.pub = pub; ex.safety = safety; ex.verified = false; }
+    else { p = { id: rid(), name, m, peer, key, pub, safety, msgs: [], verified: false }; state.partners.push(p); }
+    $('#xIn').value = ''; $('#pName').value = '';
+    save();
+    log('ok', `schlüsseltausch · ${ENGINE[m].name} · ${p.name} · ${shortId(peer)} · sicherheitscode ${safety}`);
+    toast(ex ? 'Schlüssel aktualisiert' : `Getauscht mit ${p.name}`);
+    openPartner(p.id);
+  } catch (e) { log('err', 'schlüsseltausch fehlgeschlagen: ' + e.message); toast('Austausch fehlgeschlagen – Code prüfen'); }
 }
 function forgetKey() {
   const p = curPartner(); if (!p || !p.key) return;
-  if (!confirm(`Schlüssel mit ${p.name} von diesem Gerät entfernen? Der Verlauf bleibt.`)) return;
-  p.key = null; p.verified = false; save(); log('warn', `schlüssel entfernt · ${p.name}`); renderAll();
+  if (!confirm(`Schlüssel mit ${p.name} entfernen? Dann müsst ihr die codes neu tauschen. Der Verlauf bleibt.`)) return;
+  p.key = null; p.pub = null; p.safety = null; p.verified = false;
+  save(); log('warn', `schlüssel entfernt · ${p.name}`); renderAll();
 }
 function clearHistory() {
   const p = curPartner(); if (!p) return;
@@ -750,7 +893,7 @@ function removePartner() {
 }
 async function send() {
   const p = curPartner(); if (!p) return;
-  if (!p.key) { toast('Erst gemeinsamen Schlüssel setzen'); return; }
+  if (!p.key) { toast('Erst die codes tauschen'); return; }
   const ta = $('#msg'); const text = ta.value.trim(); if (!text) return;
   const m = p.m, once = $('#onceChk').checked;
   let effKey = p.key;
@@ -772,17 +915,18 @@ async function send() {
   } catch (e) { log('err', e.message); toast(e.message); }
   finally { renderView(); }
 }
-// Unbekannter Absender mit ID: Kontakt-Formular vorausfüllen, damit nur noch der Schlüssel fehlt
+// Unbekannter Absender: Namen vorausfüllen, dann nur noch den Code des anderen tauschen
 function prefillContact(peer, nick) {
   const ex = partnersOf(state.active).find(p => p.peer === peer);
-  if (ex) { toast(`${ex.name} kennst du schon – schlüssel setzen`); openPartner(ex.id); return; }
+  if (ex) { toast(`${ex.name} kennst du schon`); openPartner(ex.id); return; }
   state.partner = null;
-  $('#pPeer').value = peer; $('#pName').value = nick || '';
-  toast(`Unbekannter absender${nick ? ' „' + nick + '“' : ''} – gemeinsamen schlüssel eintragen`);
-  log('info', `absender ${shortId(peer)} als kontakt vorbereitet – schlüssel eintragen`);
-  $('#pKey').focus();
+  $('#pName').value = nick || '';
+  toast(`Unbekannter absender${nick ? ' „' + nick + '“' : ''} – tauscht die codes, dann seid ihr verbunden`);
+  log('info', `absender ${shortId(peer)} unbekannt – austausch-code anfordern`);
+  $('#xIn').focus();
 }
 async function receive(raw) {
+  if (/^\s*\[AGT:KEY\]/.test(raw || '')) { $('#xIn').value = raw.trim(); exchange(); return; }
   const mm = WIRE.exec(raw || '');
   if (!mm) { log('err', 'kein gültiges [AGT:…]-Paket'); toast('Kein gültiges Paket'); return; }
   const mid = byTag(mm[1]);
@@ -794,8 +938,8 @@ async function receive(raw) {
   const all = partnersOf(mid).filter(p => p.key);
   if (!all.length) {
     state.active = mid; state.partner = null; reveal = null; save(); renderAll();
-    log('warn', `paket für ${ENGINE[mid].name} – noch kein kontakt mit schlüssel`);
-    if (from) prefillContact(from, fromNick); else toast('Erst einen Kontakt mit Schlüssel anlegen');
+    log('warn', `paket für ${ENGINE[mid].name} – noch kein getauschter kontakt`);
+    if (from) prefillContact(from, fromNick); else toast('Erst einen Code tauschen');
     return;
   }
   const pin = $('#pinRecv').value.trim();
@@ -829,7 +973,10 @@ async function receive(raw) {
       log('warn', `${ENGINE[mid].name}: kein kontakt passt – paket bleibt verschlossen`);
       toast('Kein Kontakt passt');
     }
-    if (from) prefillContact(from, fromNick);
+    if (from && !once) {
+      if (partnersOf(mid).some(p => p.peer === from)) toast('Paket von diesem Kontakt passt nicht zum Schlüssel – richtig getauscht?');
+      else prefillContact(from, fromNick);
+    }
     save(); renderAll();
     return;
   }
@@ -852,27 +999,26 @@ async function receive(raw) {
 
 // ---- Events ----
 $('#backBtn').onclick = goBack;
-$('#onceChk').onchange = renderView;
-$('#keySet').onclick = setKey;
-$('#keyIn').addEventListener('keydown', e => { if (e.key === 'Enter') setKey(); });
-$('#keyGen').onclick = () => { $('#keyIn').value = genKey(); $('#keyIn').type = 'text'; toast('Schlüssel generiert – dem Kontakt mitteilen, dann „setzen“'); };
+$('#onceChk').addEventListener('change', renderView);
 $('#keyForget').onclick = forgetKey;
 $('#clearBtn').onclick = clearHistory;
 $('#delBtn').onclick = removePartner;
-$('#pAdd').onclick = addPartner;
-$('#pPeer').addEventListener('keydown', e => { if (e.key === 'Enter') addPartner(); });
-$('#pKey').addEventListener('keydown', e => { if (e.key === 'Enter') addPartner(); });
-$('#pGen').onclick = () => { $('#pKey').value = genKey(); $('#pKey').type = 'text'; toast('Schlüssel generiert – dem Kontakt mitteilen'); };
+$('#panicBtn').onclick = () => wipeAll('Notfall ausgelöst: Alles auf diesem Gerät ist gelöscht.');
+$('#xAdd').onclick = exchange;
+$('#xIn').addEventListener('keydown', e => { if (e.key === 'Enter') exchange(); });
+$('#xCopy').onclick = () => { if (state.me.pub) copy(xcode(), 'Austausch-Code'); else toast('Schlüssel werden noch erzeugt'); };
 $('#composer').onsubmit = e => { e.preventDefault(); send(); };
 $('#msg').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
 $('#msg').addEventListener('input', e => { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 160) + 'px'; });
 $('#recvBtn').onclick = () => receive($('#inWire').value);
 $('#inWire').addEventListener('keydown', e => { if (e.key === 'Enter') receive($('#inWire').value); });
-$('#onceChk').addEventListener('change', renderView);
 
 // ---- Session clock ----
 const t0 = Date.now();
+dmsTimer = setInterval(dmsCheck, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) dmsCheck(); });
 setInterval(() => {
+  if (dead) return;
   const s = Math.floor((Date.now() - t0) / 1000), p = n => String(n).padStart(2, '0');
   $('#uptime').textContent = `session ${p((s / 3600) | 0)}:${p(((s / 60) | 0) % 60)}:${p(s % 60)}`;
 }, 1000);
@@ -880,6 +1026,8 @@ setInterval(() => {
 // ---- Boot ----
 renderAll(); renderLog();
 log('info', `boot · ${Object.keys(ENGINE).length} maschinen · ${state.partners.length} kontakt(e) · webcrypto ` + (crypto.subtle ? 'ok' : 'FEHLT (https nötig)'));
+ensureIdentity().then(() => { renderAll(); log('ok', 'schlüsselpaar bereit · austausch-code verfügbar'); },
+  e => log('err', 'schlüsselpaar: ' + e.message));
 const hm = location.hash.match(/^#msg=(.+)$/);
 if (hm) {
   const raw = decodeURIComponent(hm[1]);
