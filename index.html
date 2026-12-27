@@ -141,6 +141,7 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
 .pinlockbox p{margin:0;color:var(--dim);font-size:12px;line-height:1.6}
 .pinlockbox .pin{width:100%;box-sizing:border-box}
 .pinlockbox .btn{width:100%}
+.pinwarn,.dmswarn{color:var(--err);font-size:12px;line-height:1.5}
 .recv .pin{flex:none;width:160px}
 .once{border-color:rgba(240,180,41,.45)}
 .once .meta b{color:var(--warn)}
@@ -950,9 +951,12 @@ function lockIfNeeded() {
   const o = document.createElement('div'); o.id = 'pinlock'; o.className = 'pinlock';
   const box = document.createElement('div'); box.className = 'pinlockbox';
   const h = document.createElement('div'); h.className = 'pinlockh'; h.textContent = 'gesperrt';
-  const p = document.createElement('p'); p.textContent = 'PIN eingeben, um die App zu öffnen. Nach ' + PIN_MAX_FAILS + ' falschen Eingaben in Folge wird alles auf diesem Gerät gelöscht.';
+  const p = document.createElement('p'); p.textContent = 'PIN eingeben, um die App zu öffnen.';
+  const warnEl = document.createElement('div'); warnEl.className = 'pinwarn';
+  warnEl.textContent = 'Achtung: Nach ' + PIN_MAX_FAILS + ' falschen PIN-Eingaben in Folge wird alles auf diesem Gerät gelöscht.';
   const pin = document.createElement('input'); pin.className = 'pin'; pin.type = 'password'; pin.inputMode = 'numeric'; pin.maxLength = 8; pin.autocomplete = 'off'; pin.placeholder = 'PIN';
   const msg = document.createElement('div'); msg.className = 'hint';
+  if (d.fails) { const left0 = PIN_MAX_FAILS - d.fails; msg.textContent = `Falsche PIN – noch ${left0} ${left0 === 1 ? 'Versuch' : 'Versuche'}.`; }
   async function unlock() {
     const v = pin.value.trim(); pin.value = '';
     if (!v) return;
@@ -963,7 +967,7 @@ function lockIfNeeded() {
     pin.focus();
   }
   pin.addEventListener('keydown', e => { if (e.key === 'Enter') unlock(); });
-  box.append(h, p, pin, btn('entsperren', unlock, 'btn primary'), msg,
+  box.append(h, p, warnEl, pin, btn('entsperren', unlock, 'btn primary'), msg,
     btn('NOTFALL · alles löschen', () => wipeAll('Notfall ausgelöst: Alles auf diesem Gerät ist gelöscht.'), 'btn sm panic'));
   o.append(box);
   document.body.append(o);
@@ -1061,7 +1065,10 @@ function dmsCard() {
   bottom.append(
     btn(hasPin ? 'OK – ich bin da' : 'PIN festlegen und OK', dmsOk, 'btn primary sm'),
     btn(isOn ? 'selbstzerstörung ausschalten' : 'selbstzerstörung einschalten', dmsToggle, 'btn ghost sm'));
-  box.append(lbl, fields, hint, bottom);
+  const warn = document.createElement('div'); warn.className = 'dmswarn';
+  const fails = cur && cur.fails ? cur.fails : 0;
+  warn.textContent = 'Achtung: Nach ' + PIN_MAX_FAILS + ' falschen PIN-Eingaben in Folge wird alles auf diesem Gerät gelöscht.' + (fails ? ` Bisher ${fails} falsch.` : '');
+  box.append(lbl, fields, warn, hint, bottom);
   card.append(h, line, p, box);
   return card;
 }
