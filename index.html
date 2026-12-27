@@ -135,6 +135,12 @@ input:focus,select:focus,textarea:focus{border-color:#2f6f4f}
 .dmscard .dmsfields .pin{width:auto;flex:1 1 140px;min-width:0}
 .dmscard .dmsbottom{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 @media (max-width:520px){ .dmscard .dmsfields .pin{flex:1 1 100%} .dmscard .dmsbottom .btn{flex:1 1 100%} }
+.pinlock{position:fixed;inset:0;z-index:1000;background:rgba(10,12,15,.97);display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}
+.pinlockbox{width:min(340px,100%);box-sizing:border-box;display:flex;flex-direction:column;gap:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:20px}
+.pinlockh{font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--ok)}
+.pinlockbox p{margin:0;color:var(--dim);font-size:12px;line-height:1.6}
+.pinlockbox .pin{width:100%;box-sizing:border-box}
+.pinlockbox .btn{width:100%}
 .recv .pin{flex:none;width:160px}
 .once{border-color:rgba(240,180,41,.45)}
 .once .meta b{color:var(--warn)}
@@ -268,7 +274,8 @@ const OLD = 'cipher-agent.v2';
 // Andere Apps auf derselben Adresse bleiben unberührt.
 const DMS_KEY = 'cipher-agent.dms';          // { on, lastOk }: Zeitpunkt des letzten OK in Millisekunden
 const DAY_MS = 24 * 60 * 60 * 1000;
-const DMS_PIN_RE = /^\d{6,8}$/;   // OK-PIN: 6–8 Ziffern, damit ein Offline-Raten nicht schnell geht
+const DMS_PIN_RE = /^\d{6,8}$/;
+const PIN_MAX_FAILS = 8;          // so viele falsche PIN-Eingaben in Folge löschen alles   // OK-PIN: 6–8 Ziffern, damit ein Offline-Raten nicht schnell geht
 let dead = false, dmsTimer = null;           // dead: nach dem Löschen wird nichts mehr geschrieben
 function dmsRead() { try { return JSON.parse(localStorage.getItem(DMS_KEY)); } catch { return null; } }
 function dmsWrite(v) { if (dead) return; try { localStorage.setItem(DMS_KEY, JSON.stringify(v)); } catch {} }
@@ -295,7 +302,9 @@ function wipeAll(why) {
   const again = document.createElement('button'); again.type = 'button'; again.textContent = 'neu öffnen';
   again.style.cssText = 'margin-top:12px;padding:8px 14px;background:#141a21;color:#c9d1d9;border:1px solid #1e2730;border-radius:6px;font:inherit;cursor:pointer';
   again.onclick = () => location.reload();
-  box.append(h, p1, p2, again);
+  const p3 = document.createElement('p'); p3.style.color = '#f0b429';
+  p3.textContent = 'Beim nächsten Öffnen zuerst PIN festlegen: unten in der Karte „selbstzerstörung“ die PIN zweimal eingeben.';
+  box.append(h, p1, p2, p3, again);
   document.body.append(box);
 }
 // erster Start: die erste 24-h-Frist beginnt jetzt; ist sie abgelaufen, sofort löschen
@@ -924,6 +933,42 @@ async function pinHashOf(pin, salt) {
 async function pinOk(pin, d) {   // nur aufrufen, wenn schon eine PIN gesetzt ist
   return (await pinHashOf(pin, unb64u(d.pinSalt))) === d.pinHash;
 }
+// Falsche PIN-Eingaben zählen gemeinsam (Startsperre, OK, Ausschalten). Bei PIN_MAX_FAILS Fehlern in Folge wird alles gelöscht.
+async function pinTry(pin) {
+  const d = dmsRead() || {};
+  if (await pinOk(pin, d)) { dmsWrite({ ...d, fails: 0 }); return true; }
+  const fails = (d.fails || 0) + 1;
+  log('warn', `falsche PIN (${fails} von ${PIN_MAX_FAILS})`);
+  if (fails >= PIN_MAX_FAILS) { wipeAll(`${PIN_MAX_FAILS} falsche PIN-Eingaben in Folge – alles auf diesem Gerät wurde gelöscht.`); return false; }
+  dmsWrite({ ...d, fails });
+  return false;
+}
+// Startsperre: ist eine PIN gesetzt, öffnet sich die App nur nach der PIN. NOTFALL bleibt erreichbar.
+function lockIfNeeded() {
+  const d = dmsRead();
+  if (dead || !d || !d.pinHash) return;
+  const o = document.createElement('div'); o.id = 'pinlock'; o.className = 'pinlock';
+  const box = document.createElement('div'); box.className = 'pinlockbox';
+  const h = document.createElement('div'); h.className = 'pinlockh'; h.textContent = 'gesperrt';
+  const p = document.createElement('p'); p.textContent = 'PIN eingeben, um die App zu öffnen. Nach ' + PIN_MAX_FAILS + ' falschen Eingaben in Folge wird alles auf diesem Gerät gelöscht.';
+  const pin = document.createElement('input'); pin.className = 'pin'; pin.type = 'password'; pin.inputMode = 'numeric'; pin.maxLength = 8; pin.autocomplete = 'off'; pin.placeholder = 'PIN';
+  const msg = document.createElement('div'); msg.className = 'hint';
+  async function unlock() {
+    const v = pin.value.trim(); pin.value = '';
+    if (!v) return;
+    if (await pinTry(v)) { o.remove(); return; }
+    if (dead) return;
+    const left = PIN_MAX_FAILS - ((dmsRead() || {}).fails || 0);
+    msg.textContent = `Falsche PIN – noch ${left} ${left === 1 ? 'Versuch' : 'Versuche'}.`;
+    pin.focus();
+  }
+  pin.addEventListener('keydown', e => { if (e.key === 'Enter') unlock(); });
+  box.append(h, p, pin, btn('entsperren', unlock, 'btn primary'), msg,
+    btn('NOTFALL · alles löschen', () => wipeAll('Notfall ausgelöst: Alles auf diesem Gerät ist gelöscht.'), 'btn sm panic'));
+  o.append(box);
+  document.body.append(o);
+  pin.focus();
+}
 async function dmsOk() {
   const d = dmsRead() || { on: true, lastOk: Date.now() };
   const pinEl = $('#dmsPin'), pin2El = $('#dmsPin2');
@@ -931,8 +976,9 @@ async function dmsOk() {
   // Das Eingabefeld wird bei jedem Druck geleert, egal wie es ausgeht
   pinEl.value = ''; if (pin2El) pin2El.value = '';
   if (d.pinHash) {
-    if (!DMS_PIN_RE.test(pin) || !(await pinOk(pin, d))) { log('warn', 'selbstzerstörung · falsche PIN beim OK'); toast('Falsche PIN – kein OK gespeichert'); renderAll(); return; }
-    dmsWrite({ ...d, on: true, lastOk: Date.now() });
+    if (!pin) { toast('PIN eingeben'); renderAll(); return; }
+    if (!(await pinTry(pin))) { toast('Falsche PIN – kein OK gespeichert'); renderAll(); return; }
+    dmsWrite({ ...dmsRead(), on: true, lastOk: Date.now() });
     log('ok', 'selbstzerstörung · OK mit PIN gedrückt, nächste frist 24 h');
     toast('OK gespeichert – nächste Frist in 24 h');
     renderAll(); return;
@@ -953,9 +999,9 @@ async function dmsToggle() {
   if (pinEl) pinEl.value = '';
   if (d.on) {
     // Ausschalten nur mit PIN, sonst ließe sich die Selbstzerstörung einfach abschalten
-    if (d.pinHash && (!DMS_PIN_RE.test(pin) || !(await pinOk(pin, d)))) { toast('Zum Ausschalten die richtige PIN eingeben'); renderAll(); return; }
+    if (d.pinHash && (!pin || !(await pinTry(pin)))) { toast(pin ? 'Falsche PIN – nicht ausgeschaltet' : 'Zum Ausschalten die PIN eingeben'); renderAll(); return; }
     if (!confirm('Selbstzerstörung ausschalten? Dann löscht die App nichts mehr automatisch.')) { renderAll(); return; }
-    dmsWrite({ ...d, on: false });
+    dmsWrite({ ...dmsRead(), on: false });
     log('warn', 'selbstzerstörung · ausgeschaltet');
   } else {
     dmsWrite({ ...d, on: true, lastOk: Date.now() });
@@ -974,8 +1020,8 @@ function updateDms() {
   const d = dmsRead();
   if (!d || !d.on) { el.textContent = 'ausgeschaltet – die App löscht nichts automatisch.'; el.className = 'dmsline wn'; return; }
   const due = d.lastOk + DAY_MS, left = due - Date.now(), mins = Math.max(0, Math.floor(left / 60000));
-  el.textContent = `letztes OK: ${new Date(d.lastOk).toLocaleString('de-DE')} · nächstes OK bis ${new Date(due).toLocaleString('de-DE')} (noch ${Math.floor(mins / 60)} h ${mins % 60} min)`;
-  el.className = 'dmsline' + (left < 4 * 3600 * 1000 ? ' wn' : '');
+  el.textContent = (d.pinHash ? '' : 'zuerst PIN festlegen · ') + `letztes OK: ${new Date(d.lastOk).toLocaleString('de-DE')} · nächstes OK bis ${new Date(due).toLocaleString('de-DE')} (noch ${Math.floor(mins / 60)} h ${mins % 60} min)`;
+  el.className = 'dmsline' + (left < 4 * 3600 * 1000 || !d.pinHash ? ' wn' : '');
 }
 function dmsCard() {
   const cur = dmsRead(), hasPin = !!(cur && cur.pinHash), isOn = cur ? !!cur.on : true;
@@ -1381,6 +1427,7 @@ $('#msg').addEventListener('input', e => { e.target.style.height = 'auto'; e.tar
 $('#recvBtn').onclick = () => receive($('#inWire').value);
 $('#inWire').addEventListener('keydown', e => { if (e.key === 'Enter') receive($('#inWire').value); });
 
+lockIfNeeded();
 // ---- Session clock ----
 const t0 = Date.now();
 dmsTimer = setInterval(dmsCheck, 30000);
