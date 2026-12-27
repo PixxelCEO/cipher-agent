@@ -566,6 +566,15 @@ const ECDH = { name: 'ECDH', namedCurve: 'P-256' };
 const xcode = () => `[AGT:KEY] ${state.me.id}${state.me.nick ? ` <${state.me.nick}>` : ''} ${state.me.pub}`;
 const PLAIN_RE = /^\s*\[AGT:TXT\]\s+([A-Z0-9]{5}(?:-[A-Z0-9]{5}){3})(?:\s+<([^<>\[\]]{1,24})>)?\s+([\s\S]+?)\s*$/;
 const plainWire = (from, nick, body) => `[AGT:TXT] ${from}${nick ? ` <${nick}>` : ''} ${body}`;
+const SIG_RE = /^\s*\[AGT:SIG\]\s+([A-Z0-9]{5}(?:-[A-Z0-9]{5}){3})(?:\s+<([^<>\[\]]{1,24})>)?\s+([A-Za-z0-9_-]{43})\s+([\s\S]+?)\s*$/;
+const sigWire = (from, nick, mac, body) => `[AGT:SIG] ${from}${nick ? ` <${nick}>` : ''} ${mac} ${body}`;
+// Signatur über Absender, Nickname und Text mit dem Schlüssel des Kontakts: nur die beiden Seiten kennen ihn
+async function macKey(key) { return crypto.subtle.importKey('raw', new TextEncoder().encode('cipher-agent|sig|v1|' + key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']); }
+async function macOf(key, from, nick, text) {
+  const sig = await crypto.subtle.sign('HMAC', await macKey(key), new TextEncoder().encode(`${from}|${nick}|${text}`));
+  return btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function verifyMac(key, from, nick, text, mac) { return !!key && (await macOf(key, from, nick, text)) === mac; }
 const KEY_RE = /^\s*\[AGT:KEY\]\s+([A-Z0-9]{5}(?:-[A-Z0-9]{5}){3})(?:\s+<([^<>\[\]]{1,24})>)?\s+([A-Za-z0-9_-]{80,100})\s*$/;
 let idPromise = null;
 function ensureIdentity() {
@@ -1050,7 +1059,7 @@ function renderView() {
   const plain = msgMode === 'norm';
   $('#msg').disabled = !hk && !plain;
   $('#sendBtn').disabled = !hk && !plain;
-  $('#msg').placeholder = plain ? 'unverschlüsselt · Absender nicht prüfbar…' : hk ? 'Klartext eingeben…' : 'erst codes tauschen';
+  $('#msg').placeholder = plain ? 'unverschlüsselt · mit Signatur, wenn Schlüssel da ist…' : hk ? 'Klartext eingeben…' : 'erst codes tauschen';
   $('#sendBtn').textContent = plain ? 'senden ⏎' : 'verschlüsseln & senden ⏎';
   $('#modeNorm').className = plain ? 'btn primary sm' : 'btn ghost sm';
   $('#modeEnc').className = plain ? 'btn ghost sm' : 'btn primary sm';
@@ -1082,12 +1091,13 @@ function renderFeed() {
     if (x.plain) {
       el.classList.add('plain');
       meta.append('[' + new Date(x.t).toTimeString().slice(0, 8) + '] ', who, ' · normal · unverschlüsselt');
-      if (x.dir === 'in') { meta.append(' · absender ungeprüft'); if (x.nick) meta.append(` · von „${x.nick}“`); }
+      if (x.dir === 'in') { meta.append(x.viaId ? ' · ✓ Absender bestätigt (signiert)' : ' · absender ungeprüft'); if (x.sigBad) meta.append(' · Signatur passt nicht'); if (x.nick) meta.append(` · von „${x.nick}“`); }
+      if (x.dir === 'out' && x.sig) meta.append(' · signiert');
       if (x.dir === 'out') acts.append(btn('teilen', () => shareOrCopy(x.wire, 'Nachricht')));
       acts.append(btn('kopieren', () => copy(x.wire, 'Paket')));
-      if (x.dir === 'in') {
+      if (x.dir === 'in' && !x.viaId) {
         const w = document.createElement('div'); w.className = 'warnline';
-        w.textContent = '⚠ Absender nicht geprüft: Die ID steht im Klartext. Jeder, der diese ID kennt, kann so schreiben. Für eine geprüfte Nachricht verschlüsselt schreiben.';
+        w.textContent = '⚠ Absender nicht bestätigt: Diese Nachricht hat keine gültige Signatur. Die ID steht im Klartext, und jeder, der sie kennt, kann so schreiben.';
         el.append(meta, txt, w, acts);
       } else el.append(meta, txt, acts);
     } else {
@@ -1183,18 +1193,20 @@ function removePartner() {
   state.partners = state.partners.filter(x => x !== p);
   state.partner = null; reveal = null; save(); log('warn', `kontakt gelöscht · ${p.name}`); renderAll();
 }
-function sendPlain(p, text) {
-  const wire = plainWire(state.me.id, nickOk(state.me.nick), text);
-  p.msgs.push({ id: rid(), dir: 'out', plain: true, text, wire, t: Date.now() });
+async function sendPlain(p, text) {
+  const from = state.me.id, nick = nickOk(state.me.nick);
+  const mac = p.key ? await macOf(p.key, from, nick, text) : null;
+  const wire = mac ? sigWire(from, nick, mac, text) : plainWire(from, nick, text);
+  p.msgs.push({ id: rid(), dir: 'out', plain: true, sig: !!mac, text, wire, t: Date.now() });
   const ta = $('#msg'); ta.value = ''; ta.style.height = '';
   save(); renderAll();
-  log('ok', `normal · an ${p.name} · ${text.length} zeichen`);
-  shareOrCopy(wire, 'Nachricht');   // hier noch im Klick, damit das Teilen-Menü aufgeht
+  log('ok', `normal${mac ? ' · signiert' : ''} · an ${p.name} · ${text.length} zeichen`);
+  shareOrCopy(wire, 'Nachricht');
 }
 async function send() {
   const p = curPartner(); if (!p) return;
   const ta = $('#msg'); const text = ta.value.trim(); if (!text) return;
-  if (msgMode === 'norm') { sendPlain(p, text); return; }
+  if (msgMode === 'norm') return sendPlain(p, text);
   if (!p.key) { toast('Erst die codes tauschen'); return; }
   const m = p.m, once = $('#onceChk').checked;
   let effKey = p.key;
@@ -1228,7 +1240,7 @@ function prefillContact(peer, nick) {
   $('#xIn').focus();
 }
 // Normale Nachricht: keine Entschlüsselung, daher ist der Absender nur behauptet (die ID steht im Klartext)
-function receivePlain(raw, from, nick, text) {
+async function receivePlain(raw, from, nick, text, mac) {
   const packet = raw.trim();
   const cands = Object.keys(ENGINE).flatMap(m => partnersOf(m).filter(p => p.peer === from));
   const hit = cands.find(p => p.m === state.active) || cands[0];
@@ -1240,16 +1252,19 @@ function receivePlain(raw, from, nick, text) {
     return;
   }
   if (hit.msgs.some(x => x.wire === packet)) { toast('Diese Nachricht steht schon im Verlauf'); return; }
-  hit.msgs.push({ id: rid(), dir: 'in', plain: true, text, wire: packet, t: Date.now(), viaId: false, nick });
+  const ok = mac ? await verifyMac(hit.key, from, nick, text, mac) : false;
+  hit.msgs.push({ id: rid(), dir: 'in', plain: true, sig: !!mac, sigBad: !!mac && !ok, text, wire: packet, t: Date.now(), viaId: ok, nick });
+  if (ok) hit.verified = true;
   $('#inWire').value = '';
   state.active = hit.m; state.partner = hit.id;
-  log('info', `normal · von ${hit.name} · unverschlüsselt, absender ungeprüft`);
-  toast(`${hit.name}: unverschlüsselt – Absender nicht geprüft`);
+  log('info', ok ? `normal · von ${hit.name} · signatur ✓` : `normal · von ${hit.name} · unverschlüsselt, absender ungeprüft`);
+  toast(ok ? `✓ ${hit.name} – signiert, unverschlüsselt` : `${hit.name}: unverschlüsselt – Absender nicht geprüft`);
   save(); renderAll();
 }
 async function receive(raw) {
   if (/^\s*\[AGT:KEY\]/.test(raw || '')) { $('#xIn').value = raw.trim(); exchange(); return; }
-  const pm = PLAIN_RE.exec(raw || ''); if (pm) return receivePlain(raw, pm[1], pm[2] || '', pm[3]);
+  const sg = SIG_RE.exec(raw || ''); if (sg) return receivePlain(raw, sg[1], sg[2] || '', sg[4], sg[3]);
+  const pm = PLAIN_RE.exec(raw || ''); if (pm) return receivePlain(raw, pm[1], pm[2] || '', pm[3], '');
   const mm = WIRE.exec(raw || '');
   if (!mm) { log('err', 'kein gültiges [AGT:…]-Paket'); toast('Kein gültiges Paket'); return; }
   const mid = byTag(mm[1]);
@@ -1323,7 +1338,7 @@ async function receive(raw) {
 // ---- Events ----
 $('#backBtn').onclick = goBack;
 $('#onceChk').addEventListener('change', renderView);
-$('#modeNorm').onclick = () => { msgMode = 'norm'; toast('normal = unverschlüsselt, Absender nicht prüfbar: wer das Paket liest, kann den Text lesen'); renderView(); };
+$('#modeNorm').onclick = () => { msgMode = 'norm'; toast('normal = unverschlüsselt. Mit getauschtem Schlüssel ist der Absender bestätigt (signiert)'); renderView(); };
 $('#modeEnc').onclick = () => { msgMode = 'enc'; renderView(); };
 $('#keyForget').onclick = forgetKey;
 $('#clearBtn').onclick = clearHistory;
